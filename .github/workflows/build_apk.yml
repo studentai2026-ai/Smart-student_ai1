@@ -32,10 +32,8 @@ jobs:
 
       - name: Set compileSdk and targetSdk to 37
         run: |
-          sed -i 's/compileSdk = .*/compileSdk = 37/g' android/app/build.gradle.kts || true
-          sed -i 's/targetSdk = .*/targetSdk = 37/g' android/app/build.gradle.kts || true
-          sed -i 's/compileSdkVersion .*/compileSdkVersion 37/g' android/app/build.gradle || true
-          sed -i 's/targetSdkVersion .*/targetSdkVersion 37/g' android/app/build.gradle || true
+          python3 -c 'import glob, re; [open(p, "w").write(re.sub(r"targetSdk(Version)?\s*=?\s*\(?[^\s\n\r;)]+\)?", "targetSdk = 37", re.sub(r"compileSdk(Version)?\s*=?\s*\(?[^\s\n\r;)]+\)?", "compileSdk = 37", open(p).read()))) for p in glob.glob("android/app/build.gradle*")]'
+          grep -nE "compileSdk|targetSdk" android/app/build.gradle* || true
 
       - name: Create app icon asset
         run: |
