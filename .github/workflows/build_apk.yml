@@ -34,7 +34,7 @@ jobs:
             flutter create . --org sd.studyai --project-name study_ai_assistant --platforms=android
           fi
 
-      - name: Update compileSdk and targetSdk to 37
+      - name: Force compileSdk and targetSdk to 37
         run: |
           python3 - << 'EOF'
           import glob, re
@@ -46,7 +46,41 @@ jobs:
               s = re.sub(r"\btargetSdk\b\s*=?\s*[^\s\n\r;]+", "targetSdk = 37", s)
               s = re.sub(r"\btargetSdkVersion\b\s*\(?[^\n\r;)]+\)?", "targetSdkVersion 37", s)
               open(path, "w", encoding="utf-8").write(s)
-              print("Updated:", path)
+              print("Updated app gradle:", path)
+              for line in s.splitlines():
+                  if "sdk" in line.lower():
+                      print("  ", line)
+
+          for root_gradle in glob.glob("android/build.gradle*"):
+              s = open(root_gradle, encoding="utf-8").read()
+              marker = "// FORCE_COMPILE_SDK_37"
+              if marker not in s:
+                  if root_gradle.endswith(".kts"):
+                      hook = "\n" + marker + """
+subprojects {
+    afterEvaluate {
+        val ext = extensions.findByName("android")
+        if (ext != null) {
+            try {
+                val method = ext.javaClass.getMethod("compileSdkVersion", Int::class.javaPrimitiveType)
+                method.invoke(ext, 37)
+            } catch (_: Exception) {}
+        }
+    }
+}
+"""
+                  else:
+                      hook = "\n" + marker + """
+subprojects {
+    afterEvaluate {
+        if (it.hasProperty("android")) {
+            it.android.compileSdkVersion 37
+        }
+    }
+}
+"""
+                  open(root_gradle, "w", encoding="utf-8").write(s + hook)
+                  print("Injected subproject SDK hook into:", root_gradle)
           EOF
 
       - name: Generate custom app icon PNG
