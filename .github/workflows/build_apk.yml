@@ -34,6 +34,17 @@ jobs:
             flutter create . --org sd.studyai --project-name study_ai_assistant --platforms=android
           fi
 
+      - name: Update Android compileSdk and targetSdk to 36
+        run: |
+          python3 -c '
+          import glob, re
+          for path in glob.glob("android/app/build.gradle*"):
+              s = open(path).read()
+              s = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|\d+)", "compileSdk = 36", s)
+              s = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|\d+)", "targetSdk = 36", s)
+              open(path, "w").write(s)
+          '
+
       - name: Generate custom app icon PNG
         run: |
           python3 -c '
@@ -49,11 +60,9 @@ jobs:
                   nx = (x - size / 2) / (size / 2)
                   ny = (y - size / 2) / (size / 2)
                   r = math.sqrt(nx * nx + ny * ny)
-                  # خلفية نيلية متدرجة
                   red = int(48 + 30 * (1 - min(r, 1.0)))
                   green = int(63 + 50 * (1 - min(r, 1.0)))
                   blue = int(159 + 65 * (1 - min(r, 1.0)))
-                  # حلقة ورمز كتاب/نجم في المنتصف باللون الأبيض/الذهبي
                   if 0.42 < r < 0.50:
                       red, green, blue = 255, 215, 64
                   elif abs(nx) < 0.28 and abs(ny) < 0.22:
