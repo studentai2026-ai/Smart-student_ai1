@@ -40,10 +40,8 @@ jobs:
         run: |
           python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); add="    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>\n"; s=s.replace("<application", add+"    <application", 1) if "android.permission.INTERNET" not in s else s; open(p,"w").write(s)'
 
-      - name: Patch compileSdk and targetSdk to 37
-        run: |
-          python3 -c 'import glob, re; [open(p,"w").write(re.sub(r"targetSdk\s*=\s*[^\n\r;]+","targetSdk = 37",re.sub(r"compileSdk\s*=\s*[^\n\r;]+","compileSdk = 37",open(p).read()))) for p in glob.glob("android/app/build.gradle*")]'
-          grep -nE "compileSdk|targetSdk" android/app/build.gradle*
+      - name: Patch SDK versions
+        run: python3 scripts/patch_sdk.py
 
       - name: Generate icons and build APK
         run: |
