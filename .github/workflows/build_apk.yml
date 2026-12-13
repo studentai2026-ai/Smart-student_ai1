@@ -40,23 +40,35 @@ jobs:
         run: |
           python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); add="    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>\n"; s=s.replace("<application", add+"    <application", 1) if "android.permission.INTERNET" not in s else s; open(p,"w").write(s)'
 
-      - name: Install dependencies and set compileSdk 36
+      - name: Install dependencies and update SDK to 36
         run: |
           flutter pub get
-          python3 -c '
-          import glob, re
-          for p in glob.glob("android/app/build.gradle*"):
-              txt = open(p, encoding="utf-8").read()
-              txt = re.sub(r"compileSdk\s*=\s*[^\n\r;]+", "compileSdk = 36", txt)
-              txt = re.sub(r"targetSdk\s*=\s*[^\n\r;]+", "targetSdk = 36", txt)
-              txt = re.sub(r"compileSdkVersion\s+[^\n\r;]+", "compileSdkVersion 36", txt)
-              txt = re.sub(r"targetSdkVersion\s+[^\n\r;]+", "targetSdkVersion 36", txt)
-              open(p, "w", encoding="utf-8").write(txt)
-              print("=== " + p + " ===")
-              for line in txt.splitlines():
-                  if "Sdk" in line or "sdk" in line:
-                      print(line)
-          '
+          python3 - << 'EOF'
+          import glob
+
+          for path in glob.glob("android/app/build.gradle*"):
+              lines = open(path, encoding="utf-8").read().splitlines()
+              out = []
+              for line in lines:
+                  stripped = line.lstrip()
+                  indent = line[:len(line) - len(stripped)]
+                  if stripped.startswith("compileSdk ") or stripped.startswith("compileSdk=") or stripped.startswith("compileSdkVersion"):
+                      if path.endswith(".kts"):
+                          out.append(f"{indent}compileSdk = 36")
+                      else:
+                          out.append(f"{indent}compileSdkVersion 36")
+                  elif stripped.startswith("targetSdk ") or stripped.startswith("targetSdk=") or stripped.startswith("targetSdkVersion"):
+                      if path.endswith(".kts"):
+                          out.append(f"{indent}targetSdk = 36")
+                      else:
+                          out.append(f"{indent}targetSdkVersion 36")
+                  else:
+                      out.append(line)
+              new_text = "\n".join(out) + "\n"
+              open(path, "w", encoding="utf-8").write(new_text)
+              print("===== " + path + " =====")
+              print(new_text)
+          EOF
 
       - name: Generate icons and build APK
         run: |
