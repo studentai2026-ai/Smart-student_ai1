@@ -5,10 +5,6 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,123 +24,35 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Generate Android project files if missing
+      - name: Create Android project if missing
         run: |
           if [ ! -d "android" ]; then
             flutter create . --org sd.studyai --project-name study_ai_assistant --platforms=android
           fi
 
-      - name: Force compileSdk and targetSdk to 37
+      - name: Set compileSdk and targetSdk to 37
         run: |
-          python3 - << 'EOF'
-          import glob, re
+          sed -i 's/compileSdk = .*/compileSdk = 37/g' android/app/build.gradle.kts || true
+          sed -i 's/targetSdk = .*/targetSdk = 37/g' android/app/build.gradle.kts || true
+          sed -i 's/compileSdkVersion .*/compileSdkVersion 37/g' android/app/build.gradle || true
+          sed -i 's/targetSdkVersion .*/targetSdkVersion 37/g' android/app/build.gradle || true
 
-          for path in glob.glob("android/app/build.gradle*"):
-              s = open(path, encoding="utf-8").read()
-              s = re.sub(r"\bcompileSdk\b\s*=?\s*[^\s\n\r;]+", "compileSdk = 37", s)
-              s = re.sub(r"\bcompileSdkVersion\b\s*\(?[^\n\r;)]+\)?", "compileSdkVersion 37", s)
-              s = re.sub(r"\btargetSdk\b\s*=?\s*[^\s\n\r;]+", "targetSdk = 37", s)
-              s = re.sub(r"\btargetSdkVersion\b\s*\(?[^\n\r;)]+\)?", "targetSdkVersion 37", s)
-              open(path, "w", encoding="utf-8").write(s)
-              print("Updated app gradle:", path)
-              for line in s.splitlines():
-                  if "sdk" in line.lower():
-                      print("  ", line)
-
-          for root_gradle in glob.glob("android/build.gradle*"):
-              s = open(root_gradle, encoding="utf-8").read()
-              marker = "// FORCE_COMPILE_SDK_37"
-              if marker not in s:
-                  if root_gradle.endswith(".kts"):
-                      hook = "\n" + marker + """
-subprojects {
-    afterEvaluate {
-        val ext = extensions.findByName("android")
-        if (ext != null) {
-            try {
-                val method = ext.javaClass.getMethod("compileSdkVersion", Int::class.javaPrimitiveType)
-                method.invoke(ext, 37)
-            } catch (_: Exception) {}
-        }
-    }
-}
-"""
-                  else:
-                      hook = "\n" + marker + """
-subprojects {
-    afterEvaluate {
-        if (it.hasProperty("android")) {
-            it.android.compileSdkVersion 37
-        }
-    }
-}
-"""
-                  open(root_gradle, "w", encoding="utf-8").write(s + hook)
-                  print("Injected subproject SDK hook into:", root_gradle)
-          EOF
-
-      - name: Generate custom app icon PNG
+      - name: Create app icon asset
         run: |
-          python3 - << 'EOF'
-          import os, struct, zlib, math
+          mkdir -p assets
+          python3 -c 'import zlib, struct; w=h=256; raw=b"".join(b"\x00"+b"\x3f\x51\xb5"*w for _ in range(h)); c=lambda t,d:struct.pack("!I",len(d))+t+d+struct.pack("!I",zlib.crc32(t+d)&0xffffffff); open("assets/app_icon.png","wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack("!IIBBBBB",w,h,8,2,0,0,0))+c(b"IDAT",zlib.compress(raw))+c(b"IEND",b""))'
 
-          os.makedirs("assets", exist_ok=True)
-          size = 512
-          raw = bytearray()
-
-          for y in range(size):
-              raw.append(0)
-              for x in range(size):
-                  nx = (x - size / 2) / (size / 2)
-                  ny = (y - size / 2) / (size / 2)
-                  r = math.sqrt(nx * nx + ny * ny)
-                  red = int(48 + 30 * (1 - min(r, 1.0)))
-                  green = int(63 + 50 * (1 - min(r, 1.0)))
-                  blue = int(159 + 65 * (1 - min(r, 1.0)))
-                  if 0.42 < r < 0.50:
-                      red, green, blue = 255, 215, 64
-                  elif abs(nx) < 0.28 and abs(ny) < 0.22:
-                      red, green, blue = 255, 255, 255
-                  raw.extend((red, green, blue))
-
-          def chunk(tag, data):
-              crc = zlib.crc32(tag + data) & 0xffffffff
-              return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", crc)
-
-          ihdr = struct.pack("!IIBBBBB", size, size, 8, 2, 0, 0, 0)
-          idat = zlib.compress(bytes(raw), level=9)
-          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
-          with open("assets/app_icon.png", "wb") as f:
-              f.write(png)
-          EOF
-
-      - name: Ensure permissions in AndroidManifest
+      - name: Add Android permissions
         run: |
-          python3 - << 'EOF'
-          p = "android/app/src/main/AndroidManifest.xml"
-          s = open(p, encoding="utf-8").read()
-          perms = [
-              "android.permission.INTERNET",
-              "android.permission.CAMERA",
-              "android.permission.READ_MEDIA_IMAGES",
-              "android.permission.READ_EXTERNAL_STORAGE",
-          ]
-          lines = ""
-          for perm in perms:
-              if perm not in s:
-                  lines += f'    <uses-permission android:name="{perm}"/>\n'
-          if lines:
-              s = s.replace("<application", lines + "    <application", 1)
-              open(p, "w", encoding="utf-8").write(s)
-          EOF
+          python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); add="    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>\n"; s=s.replace("<application", add+"    <application", 1) if "android.permission.INTERNET" not in s else s; open(p,"w").write(s)'
 
-      - name: Install dependencies, generate icons, and build release APK
+      - name: Build APK
         run: |
           flutter pub get
           dart run flutter_launcher_icons
           flutter build apk --release
 
-      - name: Upload APK directly without ZIP
+      - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           path: build/app/outputs/flutter-apk/app-release.apk
