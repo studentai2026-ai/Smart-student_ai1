@@ -40,8 +40,81 @@ jobs:
         run: |
           python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); add="    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>\n"; s=s.replace("<application", add+"    <application", 1) if "android.permission.INTERNET" not in s else s; open(p,"w").write(s)'
 
-      - name: Patch SDK versions
-        run: python3 scripts/patch_sdk.py
+      - name: Force compileSdk and targetSdk to 37
+        run: |
+          cat << 'EOF' > patch_android.py
+          import glob
+          import os
+          import re
+
+          for path in glob.glob("android/app/build.gradle*"):
+              with open(path, "r", encoding="utf-8") as f:
+                  text = f.read()
+
+              text = re.sub(r"\bcompileSdk\s*=?\s*[^\s\n\r;]+", "compileSdk = 37", text)
+              text = re.sub(r"\bcompileSdkVersion\s*\(?\s*[^\s\n\r;)]+\s*\)?", "compileSdkVersion 37", text)
+              text = re.sub(r"\btargetSdk\s*=?\s*[^\s\n\r;]+", "targetSdk = 37", text)
+              text = re.sub(r"\btargetSdkVersion\s*\(?\s*[^\s\n\r;)]+\s*\)?", "targetSdkVersion 37", text)
+
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(text)
+
+              print("Updated:", path)
+              for line in text.splitlines():
+                  if "sdk" in line.lower():
+                      print("  ", line)
+
+          for root_path in glob.glob("android/build.gradle*"):
+              with open(root_path, "r", encoding="utf-8") as f:
+                  rtext = f.read()
+
+              marker = "FORCE_SDK_37_SUBPROJECTS"
+              if marker not in rtext:
+                  if root_path.endswith(".kts"):
+                      addition = (
+                          "\n// " + marker + "\n"
+                          "subprojects {\n"
+                          "    afterEvaluate {\n"
+                          "        val ext = extensions.findByName(\"android\")\n"
+                          "        if (ext != null) {\n"
+                          "            try {\n"
+                          "                val m = ext.javaClass.getMethod(\"compileSdk\", Int::class.javaPrimitiveType)\n"
+                          "                m.invoke(ext, 37)\n"
+                          "            } catch (_: Exception) {\n"
+                          "                try {\n"
+                          "                    val m2 = ext.javaClass.getMethod(\"compileSdkVersion\", Int::class.javaPrimitiveType)\n"
+                          "                    m2.invoke(ext, 37)\n"
+                          "                } catch (_: Exception) {}\n"
+                          "            }\n"
+                          "        }\n"
+                          "    }\n"
+                          "}\n"
+                      )
+                  else:
+                      addition = (
+                          "\n// " + marker + "\n"
+                          "subprojects {\n"
+                          "    afterEvaluate {\n"
+                          "        if (it.hasProperty(\"android\")) {\n"
+                          "            it.android.compileSdkVersion 37\n"
+                          "        }\n"
+                          "    }\n"
+                          "}\n"
+                      )
+                  with open(root_path, "w", encoding="utf-8") as f:
+                      f.write(rtext + addition)
+                  print("Patched root gradle:", root_path)
+
+          props_path = "android/gradle.properties"
+          if os.path.exists(props_path):
+              with open(props_path, "r", encoding="utf-8") as f:
+                  props = f.read()
+              if "android.suppressUnsupportedCompileSdk" not in props:
+                  with open(props_path, "w", encoding="utf-8") as f:
+                      f.write(props.rstrip() + "\nandroid.suppressUnsupportedCompileSdk=34\n")
+          EOF
+          python3 patch_android.py
+          rm -f patch_android.py
 
       - name: Generate icons and build APK
         run: |
