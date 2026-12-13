@@ -34,9 +34,9 @@ jobs:
             flutter create . --org sd.studyai --project-name study_ai_assistant --platforms=android
           fi
 
-      - name: Force compileSdk and targetSdk to 37 across Android project
+      - name: Update compileSdk and targetSdk to 37
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           import glob, re
 
           for path in glob.glob("android/app/build.gradle*"):
@@ -46,49 +46,12 @@ jobs:
               s = re.sub(r"\btargetSdk\b\s*=?\s*[^\s\n\r;]+", "targetSdk = 37", s)
               s = re.sub(r"\btargetSdkVersion\b\s*\(?[^\n\r;)]+\)?", "targetSdkVersion 37", s)
               open(path, "w", encoding="utf-8").write(s)
-              print("Updated app gradle:", path)
-              for line in s.splitlines():
-                  if "sdk" in line.lower():
-                      print("  ", line)
-
-          for root_gradle in glob.glob("android/build.gradle*"):
-              s = open(root_gradle, encoding="utf-8").read()
-              marker = "// FORCE_COMPILE_SDK_37"
-              if marker not in s:
-                  if root_gradle.endswith(".kts"):
-                      hook = f"""
-{marker}
-subprojects {{
-    afterEvaluate {{
-        val ext = extensions.findByName("android")
-        if (ext != null) {{
-            try {{
-                val method = ext.javaClass.getMethod("compileSdkVersion", Int::class.javaPrimitiveType)
-                method.invoke(ext, 37)
-            }} catch (_: Exception) {{}}
-        }}
-    }}
-}}
-"""
-                  else:
-                      hook = f"""
-{marker}
-subprojects {{
-    afterEvaluate {{
-        if (it.hasProperty("android")) {{
-            it.android.compileSdkVersion 37
-        }}
-    }}
-}}
-"""
-                  s = s + hook
-                  open(root_gradle, "w", encoding="utf-8").write(s)
-                  print("Injected subproject SDK hook into:", root_gradle)
-          '
+              print("Updated:", path)
+          EOF
 
       - name: Generate custom app icon PNG
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           import os, struct, zlib, math
 
           os.makedirs("assets", exist_ok=True)
@@ -119,11 +82,11 @@ subprojects {{
           png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
           with open("assets/app_icon.png", "wb") as f:
               f.write(png)
-          '
+          EOF
 
       - name: Ensure permissions in AndroidManifest
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p, encoding="utf-8").read()
           perms = [
@@ -135,11 +98,11 @@ subprojects {{
           lines = ""
           for perm in perms:
               if perm not in s:
-                  lines += f"    <uses-permission android:name=\"{perm}\"/>\n"
+                  lines += f'    <uses-permission android:name="{perm}"/>\n'
           if lines:
               s = s.replace("<application", lines + "    <application", 1)
               open(p, "w", encoding="utf-8").write(s)
-          '
+          EOF
 
       - name: Install dependencies, generate icons, and build release APK
         run: |
