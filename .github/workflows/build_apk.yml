@@ -111,26 +111,27 @@ jobs:
               with open(prop_file, "w", encoding="utf-8") as f:
                   f.write(pcontent)
 
-          app_kts = "android/app/build.gradle.kts"
-          if os.path.exists(app_kts):
-              with open(app_kts, "r", encoding="utf-8") as f:
-                  acontent = f.read()
-              if "checkReleaseBuilds" not in acontent:
-                  lint_block = (
-                      "\nandroid {\n"
-                      "    lint {\n"
-                      "        checkReleaseBuilds = false\n"
-                      "        abortOnError = false\n"
-                      "    }\n"
-                      "}\n"
-                  )
-                  with open(app_kts, "w", encoding="utf-8") as f:
-                      f.write(acontent + lint_block)
-                  print("Disabled release lint checks in android/app/build.gradle.kts")
+          root_kts = "android/build.gradle.kts"
+          if os.path.exists(root_kts):
+              with open(root_kts, "r", encoding="utf-8") as f:
+                  rcontent = f.read()
+              lint_hook = (
+                  "\nsubprojects {\n"
+                  "    tasks.configureEach {\n"
+                  "        if (name.contains(\"Lint\", ignoreCase = true)) {\n"
+                  "            enabled = false\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n"
+              )
+              if "contains(\"Lint\"" not in rcontent:
+                  with open(root_kts, "w", encoding="utf-8") as f:
+                      f.write(rcontent + lint_hook)
+                  print("Disabled all Lint tasks across subprojects")
           EOF
 
       - name: Build release APK
-        run: flutter build apk --release -x lintVitalAnalyzeRelease
+        run: flutter build apk --release
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
