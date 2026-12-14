@@ -9,7 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ضع مفتاح OpenRouter الجديد هنا
-const String kDefaultOpenRouterApiKey = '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';
+const String kDefaultOpenRouterApiKey = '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';
 const String kDefaultOpenRouterModel = 'openrouter/free';
 
 void main() {
@@ -79,7 +79,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   Future<void> _saveNote(String title, String content) async {
     final prefs = await SharedPreferences.getInstance();
-    final note = {
+    final note = <String, String>{
       'title': title,
       'content': content,
       'date': DateTime.now().toString().substring(0, 16),
@@ -107,7 +107,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
+    final pages = <Widget>[
       AssistantHomePage(
         xpPoints: _xpPoints,
         onXpEarned: _addXp,
@@ -250,13 +250,16 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
     final apiKey = await _getApiKey();
     if (apiKey.isEmpty || apiKey == 'PUT_YOUR_NEW_OPENROUTER_KEY_HERE') {
       setState(() {
-        _resultText = 'يرجى وضع مفتاح OpenRouter الصحيح في الكود أو في تبويب الإعدادات.';
+        _resultText =
+            'يرجى وضع مفتاح OpenRouter الصحيح في الكود أو في تبويب الإعدادات.';
       });
       return;
     }
 
     final userPrompt = followUpQuestion ?? _inputController.text.trim();
-    if (userPrompt.isEmpty && _selectedImage == null && _attachedFileContent == null) {
+    if (userPrompt.isEmpty &&
+        _selectedImage == null &&
+        _attachedFileContent == null) {
       setState(() {
         _resultText = 'اكتب سؤالاً أو موضوعاً، أو أرفق صورة أو ملفاً للبدء.';
       });
@@ -285,7 +288,9 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
           buffer.writeln('نص الطالب:\n$userPrompt\n');
         }
         if (_attachedFileContent != null) {
-          buffer.writeln('محتوى الملف المرفق ($_attachedFileName):\n$_attachedFileContent');
+          buffer.writeln(
+            'محتوى الملف المرفق ($_attachedFileName):\n$_attachedFileContent',
+          );
         }
       }
 
@@ -321,7 +326,8 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
-        final reply = data['choices']?[0]?['message']?['content']?.toString() ?? 'لم يتم استلام رد.';
+        final reply = data['choices']?[0]?['message']?['content']?.toString() ??
+            'لم يتم استلام رد.';
         await widget.onXpEarned(10);
         setState(() {
           _resultText = reply;
@@ -554,7 +560,9 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
                                 ? null
                                 : () {
                                     final q = _followUpController.text.trim();
-                                    if (q.isNotEmpty) _sendRequest(followUpQuestion: q);
+                                    if (q.isNotEmpty) {
+                                      _sendRequest(followUpQuestion: q);
+                                    }
                                   },
                             icon: const Icon(Icons.send),
                           ),
@@ -588,7 +596,9 @@ class NotesPage extends StatelessWidget {
       appBar: AppBar(title: const Text('ملاحظاتي المحفوظة'), centerTitle: true),
       body: notes.isEmpty
           ? const Center(
-              child: Text('لا توجد ملاحظات محفوظة بعد. احفظ أول ملخص لتحصل على نقاط!'),
+              child: Text(
+                'لا توجد ملاحظات محفوظة بعد. احفظ أول ملخص لتحصل على نقاط!',
+              ),
             )
           : ListView.builder(
               padding: const EdgeInsets.all(14),
