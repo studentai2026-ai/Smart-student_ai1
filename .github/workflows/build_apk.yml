@@ -54,16 +54,16 @@ jobs:
       - name: Ensure compatible Android SDK and NDK settings
         run: |
           python3 -c '
-          import glob, os, re
+          import glob, re
 
           for gradle_file in glob.glob("android/**/build.gradle*", recursive=True):
               with open(gradle_file, "r", encoding="utf-8") as f:
                   content = f.read()
               original = content
-              content = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 35", content)
-              content = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 35", content)
-              content = re.sub(r"targetSdk\s*=\s*\d+", "targetSdk = 35", content)
-              content = re.sub(r"targetSdkVersion\s+\d+", "targetSdkVersion 35", content)
+              content = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 36", content)
+              content = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 36", content)
+              content = re.sub(r"targetSdk\s*=\s*\d+", "targetSdk = 36", content)
+              content = re.sub(r"targetSdkVersion\s+\d+", "targetSdkVersion 36", content)
               if content != original:
                   with open(gradle_file, "w", encoding="utf-8") as f:
                       f.write(content)
