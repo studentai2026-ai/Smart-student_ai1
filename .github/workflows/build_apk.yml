@@ -40,28 +40,22 @@ jobs:
         run: |
           python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); add="    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>\n"; s=s.replace("<application", add+"    <application", 1) if "android.permission.INTERNET" not in s else s; open(p,"w").write(s)'
 
-      - name: Set compileSdk and targetSdk to 37
+      - name: Set compileSdk to 37
         run: |
           python3 - << 'EOF'
           import glob, re
-
           for path in glob.glob("android/app/build.gradle*"):
-              with open(path, "r", encoding="utf-8") as f:
-                  text = f.read()
-
-              text = re.sub(r"\bcompileSdk\s*=\s*[^\s\n\r;]+", "compileSdk = 37", text)
-              text = re.sub(r"\bcompileSdkVersion\s+\S+", "compileSdkVersion 37", text)
-              text = re.sub(r"\btargetSdk\s*=\s*[^\s\n\r;]+", "targetSdk = 37", text)
-              text = re.sub(r"\btargetSdkVersion\s+\S+", "targetSdkVersion 37", text)
-
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(text)
-
-              print("Updated:", path)
-              for line in text.splitlines():
-                  if "compileSdk" in line or "targetSdk" in line:
-                      print(" ", line)
+              kts = path.endswith(".kts")
+              new = "compileSdk = 37" if kts else "compileSdk 37"
+              text = open(path, encoding="utf-8").read()
+              text = re.sub(r"(?m)^(\s*)compileSdk(?:Version)?\b.*$",
+                            lambda m: m.group(1) + new, text)
+              open(path, "w", encoding="utf-8").write(text)
+              print("==", path)
+              print("\n".join(l for l in text.splitlines()
+                              if "ompileSdk" in l or "argetSdk" in l))
           EOF
+          echo "android.suppressUnsupportedCompileSdk=37" >> android/gradle.properties
 
       - name: Upgrade dependencies, generate icons, and build APK
         run: |
