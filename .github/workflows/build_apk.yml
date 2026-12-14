@@ -2,160 +2,75 @@ name: Build Study AI APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
-      - name: Set up Java 21
-        uses: actions/setup-java@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          cache: true
 
-      - name: Create Android project if missing
+      - name: Generate cute robot icon and update app label
         run: |
-          if [ ! -f "android/app/build.gradle" ] && [ ! -f "android/app/build.gradle.kts" ]; then
-            rm -rf android
-            flutter create . --org sd.studyai --project-name study_ai_assistant --platforms=android
-          fi
-
-      - name: Create polished app icon asset
-        run: |
-          mkdir -p assets
-          python3 - << 'EOF'
-          import math, struct, zlib
-
-          w = h = 1024
-          cx = cy = w / 2.0
-          ring_inner = w * 0.27
-          ring_outer = w * 0.31
-
-          def clamp(v):
-              return max(0, min(255, int(v)))
-
-          rows = []
-          for y in range(h):
-              row = bytearray([0])
-              ty = y / (h - 1)
-              for x in range(w):
-                  tx = x / (w - 1)
-                  t = 0.55 * tx + 0.45 * ty
-                  r = (1 - t) * 43 + t * 76
-                  g = (1 - t) * 58 + t * 110
-                  b = (1 - t) * 140 + t * 242
-
-                  dx = x - cx
-                  dy = y - cy
-                  dist = math.hypot(dx, dy)
-
-                  glow = math.exp(-(dist / (w * 0.28)) ** 2) * 38
-                  r += glow
-                  g += glow
-                  b += glow
-
-                  if ring_inner <= dist <= ring_outer:
-                      r = r * 0.35 + 245 * 0.65
-                      g = g * 0.35 + 248 * 0.65
-                      b = b * 0.35 + 255 * 0.65
-
-                  in_left_page = (-w * 0.14 <= dx <= -w * 0.012) and (-h * 0.09 <= dy <= h * 0.09)
-                  in_right_page = (w * 0.012 <= dx <= w * 0.14) and (-h * 0.09 <= dy <= h * 0.09)
-                  in_spine = (-w * 0.014 <= dx <= w * 0.014) and (-h * 0.10 <= dy <= h * 0.10)
-                  in_star = (abs(dx - w * 0.13) + abs(dy + h * 0.13)) < w * 0.035
-
-                  if in_left_page or in_right_page or in_spine or in_star:
-                      r, g, b = 255, 255, 255
-
-                  row.extend((clamp(r), clamp(g), clamp(b)))
-              rows.append(bytes(row))
-
-          def png_chunk(chunk_type, data):
-              return (
-                  struct.pack("!I", len(data))
-                  + chunk_type
-                  + data
-                  + struct.pack("!I", zlib.crc32(chunk_type + data) & 0xFFFFFFFF)
-              )
-
-          raw_data = zlib.compress(b"".join(rows), level=6)
-          ihdr = struct.pack("!IIBBBBB", w, h, 8, 2, 0, 0, 0)
-          png_bytes = (
-              b"\x89PNG\r\n\x1a\n"
-              + png_chunk(b"IHDR", ihdr)
-              + png_chunk(b"IDAT", raw_data)
-              + png_chunk(b"IEND", b"")
-          )
-
-          with open("assets/app_icon.png", "wb") as f:
-              f.write(png_bytes)
-          print("Generated polished icon at assets/app_icon.png")
-          EOF
-
-      - name: Add Android permissions
-        run: |
-          python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); add="    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>\n"; s=s.replace("<application", add+"    <application", 1) if "android.permission.INTERNET" not in s else s; open(p,"w").write(s)'
-
-      - name: Prepare dependencies and patch SDK 37
-        run: |
+          python3 -m pip install --quiet pillow
+          python3 scripts/generate_robot_icon.py
           flutter pub get
-          python3 - << 'EOF'
+          dart run flutter_launcher_icons
+          python3 -c '
+          import re
+          p = "android/app/src/main/AndroidManifest.xml"
+          with open(p, "r", encoding="utf-8") as f:
+              s = f.read()
+          s = re.sub(r"android:label=\"[^\"]+\"", "android:label=\"مساعد الدراسة الذكي\"", s)
+          with open(p, "w", encoding="utf-8") as f:
+              f.write(s)
+          '
+
+      - name: Ensure compatible Android SDK and NDK settings
+        run: |
+          python3 -c '
           import glob, os, re
 
-          for path in glob.glob("android/app/build.gradle*"):
-              with open(path, "r", encoding="utf-8") as f:
-                  text = f.read()
-              text = re.sub(r"\bcompileSdk\s*=\s*[^\n\r;]+", "compileSdk = 37", text)
-              text = re.sub(r"\bcompileSdkVersion\s+[^\n\r;]+", "compileSdkVersion 37", text)
-              text = re.sub(r"\btargetSdk\s*=\s*[^\n\r;]+", "targetSdk = 37", text)
-              text = re.sub(r"\btargetSdkVersion\s+[^\n\r;]+", "targetSdkVersion 37", text)
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(text)
-              print("Patched app gradle:", path)
+          for gradle_file in glob.glob("android/**/build.gradle*", recursive=True):
+              with open(gradle_file, "r", encoding="utf-8") as f:
+                  content = f.read()
+              original = content
+              content = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 35", content)
+              content = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 35", content)
+              content = re.sub(r"targetSdk\s*=\s*\d+", "targetSdk = 35", content)
+              content = re.sub(r"targetSdkVersion\s+\d+", "targetSdkVersion 35", content)
+              if content != original:
+                  with open(gradle_file, "w", encoding="utf-8") as f:
+                      f.write(content)
+          '
 
-          cache_roots = [
-              os.environ.get("PUB_CACHE", ""),
-              os.path.expanduser("~/.pub-cache"),
-              "/root/.pub-cache",
-          ]
-          for root in cache_roots:
-              if not root or not os.path.isdir(root):
-                  continue
-              for dirpath, _, filenames in os.walk(root):
-                  if "file_picker" in dirpath and "android" in dirpath:
-                      for fn in filenames:
-                          if fn.startswith("build.gradle"):
-                              fp = os.path.join(dirpath, fn)
-                              with open(fp, "r", encoding="utf-8") as f:
-                                  g = f.read()
-                              g2 = re.sub(r"\bcompileSdk\s*=?\s*[^\s\n\r;]+", "compileSdk = 37", g)
-                              g2 = re.sub(r"\bcompileSdkVersion\s*\(?\s*[^\s\n\r;)]+\s*\)?", "compileSdkVersion 37", g2)
-                              if g2 != g:
-                                  with open(fp, "w", encoding="utf-8") as f:
-                                      f.write(g2)
-                                  print("Patched file_picker gradle:", fp)
-          EOF
+      - name: Build release APK
+        run: flutter build apk --release
 
-      - name: Generate icons and build APK
-        run: |
-          dart run flutter_launcher_icons
-          flutter build apk --release --no-tree-shake-icons
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v7
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
+          name: study-ai-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          archive: false
           if-no-files-found: error
-          retention-days: 7
