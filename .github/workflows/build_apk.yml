@@ -91,22 +91,33 @@ jobs:
                       with open(gradle_file, "w", encoding="utf-8") as f:
                           f.write(updated)
 
-          gp = "android/gradle.properties"
-          gcontent = ""
-          if os.path.exists(gp):
-              with open(gp, "r", encoding="utf-8") as f:
-                  gcontent = f.read()
+          for prop_file in ["android/gradle.properties", "android/local.properties"]:
+              pcontent = ""
+              if os.path.exists(prop_file):
+                  with open(prop_file, "r", encoding="utf-8") as f:
+                      pcontent = f.read()
+              pcontent = re.sub(r"^flutter\.compileSdkVersion=.*$", "", pcontent, flags=re.M)
+              pcontent = re.sub(r"^flutter\.targetSdkVersion=.*$", "", pcontent, flags=re.M)
+              pcontent = pcontent.strip() + "\nflutter.compileSdkVersion=37\nflutter.targetSdkVersion=36\n"
+              with open(prop_file, "w", encoding="utf-8") as f:
+                  f.write(pcontent)
 
-          gcontent = re.sub(r"^flutter\.compileSdkVersion=.*$", "", gcontent, flags=re.M)
-          gcontent = re.sub(r"^flutter\.targetSdkVersion=.*$", "", gcontent, flags=re.M)
-          gcontent = gcontent.strip() + "\nflutter.compileSdkVersion=37\nflutter.targetSdkVersion=36\n"
-          with open(gp, "w", encoding="utf-8") as f:
-              f.write(gcontent)
-
-          print("--- android/gradle.properties ---")
-          for l in gcontent.splitlines():
-              if "SdkVersion" in l:
-                  print(l)
+          root_kts = "android/build.gradle.kts"
+          if os.path.exists(root_kts):
+              with open(root_kts, "r", encoding="utf-8") as f:
+                  rcontent = f.read()
+              hook = (
+                  "\nsubprojects {\n"
+                  "    plugins.withId(\"com.android.library\") {\n"
+                  "        extensions.configure<com.android.build.gradle.LibraryExtension> {\n"
+                  "            compileSdk = 37\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n"
+              )
+              if "LibraryExtension" not in rcontent:
+                  with open(root_kts, "w", encoding="utf-8") as f:
+                      f.write(rcontent + hook)
 
           app_kts = "android/app/build.gradle.kts"
           if os.path.exists(app_kts):
