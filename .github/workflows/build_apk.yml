@@ -71,14 +71,32 @@ jobs:
                       if "compileSdk" in line or "targetSdk" in line:
                           print(f"{gradle_file}: {line.strip()}")
 
-          gp = "android/gradle.properties"
-          if os.path.exists(gp):
-              with open(gp, "r", encoding="utf-8") as f:
-                  gcontent = f.read()
-              if "android.compileSdkVersion" not in gcontent:
-                  gcontent += "\nandroid.compileSdkVersion=37\nflutter.compileSdkVersion=37\n"
-                  with open(gp, "w", encoding="utf-8") as f:
-                      f.write(gcontent)
+          root_kts = "android/build.gradle.kts"
+          if os.path.exists(root_kts):
+              with open(root_kts, "r", encoding="utf-8") as f:
+                  rcontent = f.read()
+              sub_block = """
+subprojects {
+    afterEvaluate {
+        val androidExt = extensions.findByName("android")
+        if (androidExt != null) {
+            try {
+                val method = androidExt.javaClass.getMethod("compileSdk", Int::class.javaPrimitiveType)
+                method.invoke(androidExt, 37)
+            } catch (_: Exception) {
+                try {
+                    val setMethod = androidExt.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType)
+                    setMethod.invoke(androidExt, 37)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+}
+"""
+              if "afterEvaluate" not in rcontent:
+                  with open(root_kts, "w", encoding="utf-8") as f:
+                      f.write(rcontent + "\n" + sub_block)
+                  print("Appended subprojects compileSdk=37 hook to android/build.gradle.kts")
           '
 
       - name: Build release APK
