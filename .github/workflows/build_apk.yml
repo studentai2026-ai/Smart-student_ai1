@@ -51,22 +51,33 @@ jobs:
                   f.write(s)
           '
 
-      - name: Ensure compatible Android SDK and NDK settings
+      - name: Ensure compatible Android SDK settings
         run: |
           python3 -c '
-          import glob, re
+          import glob, os, re
 
           for gradle_file in glob.glob("android/**/build.gradle*", recursive=True):
               with open(gradle_file, "r", encoding="utf-8") as f:
                   content = f.read()
               original = content
-              content = re.sub(r"compileSdk\s*=\s*\d+", "compileSdk = 36", content)
-              content = re.sub(r"compileSdkVersion\s+\d+", "compileSdkVersion 36", content)
-              content = re.sub(r"targetSdk\s*=\s*\d+", "targetSdk = 36", content)
-              content = re.sub(r"targetSdkVersion\s+\d+", "targetSdkVersion 36", content)
+              content = re.sub(r"compileSdk\s*=\s*[^\s\n]+", "compileSdk = 36", content)
+              content = re.sub(r"compileSdkVersion\s+[^\s\n]+", "compileSdkVersion 36", content)
+              content = re.sub(r"compileSdkVersion\([^\)]+\)", "compileSdkVersion(36)", content)
+              content = re.sub(r"targetSdk\s*=\s*[^\s\n]+", "targetSdk = 36", content)
+              content = re.sub(r"targetSdkVersion\s+[^\s\n]+", "targetSdkVersion 36", content)
+              content = re.sub(r"targetSdkVersion\([^\)]+\)", "targetSdkVersion(36)", content)
               if content != original:
                   with open(gradle_file, "w", encoding="utf-8") as f:
                       f.write(content)
+
+          gp = "android/gradle.properties"
+          if os.path.exists(gp):
+              with open(gp, "r", encoding="utf-8") as f:
+                  gcontent = f.read()
+              if "android.suppressUnsupportedCompileSdk" not in gcontent:
+                  gcontent += "\nandroid.suppressUnsupportedCompileSdk=36\n"
+                  with open(gp, "w", encoding="utf-8") as f:
+                      f.write(gcontent)
           '
 
       - name: Build release APK
