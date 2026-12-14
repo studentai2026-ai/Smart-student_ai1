@@ -56,40 +56,49 @@ jobs:
           python3 - << 'EOF'
           import glob, os, re
 
+          def patch_gradle_file(path, compile_ver="37", target_ver="36"):
+              with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                  content = f.read()
+
+              lines = content.splitlines()
+              new_lines = []
+              for line in lines:
+                  if re.search(r"\bcompileSdk(Version)?\b", line):
+                      if "=" in line:
+                          prefix = line.split("=", 1)[0]
+                          line = f"{prefix}= {compile_ver}"
+                      elif "(" in line and ")" in line:
+                          prefix = line.split("(", 1)[0]
+                          line = f"{prefix}({compile_ver})"
+                      else:
+                          prefix = re.split(r"\bcompileSdk(Version)?\b", line)[0]
+                          line = f"{prefix}compileSdk = {compile_ver}"
+                  elif re.search(r"\btargetSdk(Version)?\b", line):
+                      if "=" in line:
+                          prefix = line.split("=", 1)[0]
+                          line = f"{prefix}= {target_ver}"
+                      elif "(" in line and ")" in line:
+                          prefix = line.split("(", 1)[0]
+                          line = f"{prefix}({target_ver})"
+                      else:
+                          prefix = re.split(r"\btargetSdk(Version)?\b", line)[0]
+                          line = f"{prefix}targetSdk = {target_ver}"
+                  new_lines.append(line)
+
+              updated = "\n".join(new_lines) + "\n"
+              if updated != content:
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(updated)
+                  print(f"Patched: {path}")
+
           for gradle_file in glob.glob("android/**/*", recursive=True):
               if os.path.isfile(gradle_file) and gradle_file.endswith((".gradle", ".gradle.kts")):
-                  with open(gradle_file, "r", encoding="utf-8") as f:
-                      content = f.read()
+                  patch_gradle_file(gradle_file, "37", "36")
 
-                  lines = content.splitlines()
-                  new_lines = []
-                  for line in lines:
-                      if re.search(r"\bcompileSdk(Version)?\b", line):
-                          if "=" in line:
-                              prefix = line.split("=", 1)[0]
-                              line = f"{prefix}= 37"
-                          elif "(" in line and ")" in line:
-                              prefix = line.split("(", 1)[0]
-                              line = f"{prefix}(37)"
-                          else:
-                              prefix = re.split(r"\bcompileSdk(Version)?\b", line)[0]
-                              line = f"{prefix}compileSdk = 37"
-                      elif re.search(r"\btargetSdk(Version)?\b", line):
-                          if "=" in line:
-                              prefix = line.split("=", 1)[0]
-                              line = f"{prefix}= 36"
-                          elif "(" in line and ")" in line:
-                              prefix = line.split("(", 1)[0]
-                              line = f"{prefix}(36)"
-                          else:
-                              prefix = re.split(r"\btargetSdk(Version)?\b", line)[0]
-                              line = f"{prefix}targetSdk = 36"
-                      new_lines.append(line)
-
-                  updated = "\n".join(new_lines) + "\n"
-                  if updated != content:
-                      with open(gradle_file, "w", encoding="utf-8") as f:
-                          f.write(updated)
+          pub_cache = os.environ.get("PUB_CACHE", os.path.expanduser("~/.pub-cache"))
+          for fp_gradle in glob.glob(os.path.join(pub_cache, "**", "file_picker*", "**", "build.gradle*"), recursive=True):
+              if os.path.isfile(fp_gradle):
+                  patch_gradle_file(fp_gradle, "37", "36")
 
           for prop_file in ["android/gradle.properties", "android/local.properties"]:
               pcontent = ""
@@ -101,31 +110,6 @@ jobs:
               pcontent = pcontent.strip() + "\nflutter.compileSdkVersion=37\nflutter.targetSdkVersion=36\n"
               with open(prop_file, "w", encoding="utf-8") as f:
                   f.write(pcontent)
-
-          root_kts = "android/build.gradle.kts"
-          if os.path.exists(root_kts):
-              with open(root_kts, "r", encoding="utf-8") as f:
-                  rcontent = f.read()
-              hook = (
-                  "\nsubprojects {\n"
-                  "    plugins.withId(\"com.android.library\") {\n"
-                  "        extensions.configure<com.android.build.gradle.LibraryExtension> {\n"
-                  "            compileSdk = 37\n"
-                  "        }\n"
-                  "    }\n"
-                  "}\n"
-              )
-              if "LibraryExtension" not in rcontent:
-                  with open(root_kts, "w", encoding="utf-8") as f:
-                      f.write(rcontent + hook)
-
-          app_kts = "android/app/build.gradle.kts"
-          if os.path.exists(app_kts):
-              print("--- android/app/build.gradle.kts ---")
-              with open(app_kts, "r", encoding="utf-8") as f:
-                  for l in f.read().splitlines():
-                      if "compileSdk" in l or "targetSdk" in l:
-                          print(l.strip())
           EOF
 
       - name: Build release APK
