@@ -77,8 +77,8 @@ jobs:
                   rcontent = f.read()
               sub_block = (
                   "\nsubprojects {\n"
-                  "    afterEvaluate {\n"
-                  "        val androidExt = extensions.findByName(\"android\")\n"
+                  "    fun applySdk37(project: Project) {\n"
+                  "        val androidExt = project.extensions.findByName(\"android\")\n"
                   "        if (androidExt != null) {\n"
                   "            try {\n"
                   "                val method = androidExt.javaClass.getMethod(\"compileSdk\", Int::class.javaPrimitiveType)\n"
@@ -86,12 +86,14 @@ jobs:
                   "            } catch (_: Exception) {}\n"
                   "        }\n"
                   "    }\n"
+                  "    project.plugins.withId(\"com.android.library\") { applySdk37(project) }\n"
+                  "    project.plugins.withId(\"com.android.application\") { applySdk37(project) }\n"
                   "}\n"
               )
-              if "afterEvaluate" not in rcontent:
+              if "applySdk37" not in rcontent:
                   with open(root_kts, "w", encoding="utf-8") as f:
                       f.write(rcontent + sub_block)
-                  print("Updated android/build.gradle.kts with subprojects compileSdk=37")
+                  print("Updated android/build.gradle.kts with direct plugin compileSdk=37 hook")
           EOF
 
       - name: Build release APK
