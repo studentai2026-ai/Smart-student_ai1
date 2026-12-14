@@ -31,10 +31,77 @@ jobs:
             flutter create . --org sd.studyai --project-name study_ai_assistant --platforms=android
           fi
 
-      - name: Create app icon asset
+      - name: Create polished app icon asset
         run: |
           mkdir -p assets
-          python3 -c 'import zlib, struct; w=h=256; raw=b"".join(b"\x00"+b"\x3f\x51\xb5"*w for _ in range(h)); c=lambda t,d:struct.pack("!I",len(d))+t+d+struct.pack("!I",zlib.crc32(t+d)&0xffffffff); open("assets/app_icon.png","wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack("!IIBBBBB",w,h,8,2,0,0,0))+c(b"IDAT",zlib.compress(raw))+c(b"IEND",b""))'
+          python3 - << 'EOF'
+          import math, struct, zlib
+
+          w = h = 1024
+          cx = cy = w / 2.0
+          ring_inner = w * 0.27
+          ring_outer = w * 0.31
+
+          def clamp(v):
+              return max(0, min(255, int(v)))
+
+          rows = []
+          for y in range(h):
+              row = bytearray([0])
+              ty = y / (h - 1)
+              for x in range(w):
+                  tx = x / (w - 1)
+                  t = 0.55 * tx + 0.45 * ty
+                  r = (1 - t) * 43 + t * 76
+                  g = (1 - t) * 58 + t * 110
+                  b = (1 - t) * 140 + t * 242
+
+                  dx = x - cx
+                  dy = y - cy
+                  dist = math.hypot(dx, dy)
+
+                  glow = math.exp(-(dist / (w * 0.28)) ** 2) * 38
+                  r += glow
+                  g += glow
+                  b += glow
+
+                  if ring_inner <= dist <= ring_outer:
+                      r = r * 0.35 + 245 * 0.65
+                      g = g * 0.35 + 248 * 0.65
+                      b = b * 0.35 + 255 * 0.65
+
+                  in_left_page = (-w * 0.14 <= dx <= -w * 0.012) and (-h * 0.09 <= dy <= h * 0.09)
+                  in_right_page = (w * 0.012 <= dx <= w * 0.14) and (-h * 0.09 <= dy <= h * 0.09)
+                  in_spine = (-w * 0.014 <= dx <= w * 0.014) and (-h * 0.10 <= dy <= h * 0.10)
+                  in_star = (abs(dx - w * 0.13) + abs(dy + h * 0.13)) < w * 0.035
+
+                  if in_left_page or in_right_page or in_spine or in_star:
+                      r, g, b = 255, 255, 255
+
+                  row.extend((clamp(r), clamp(g), clamp(b)))
+              rows.append(bytes(row))
+
+          def png_chunk(chunk_type, data):
+              return (
+                  struct.pack("!I", len(data))
+                  + chunk_type
+                  + data
+                  + struct.pack("!I", zlib.crc32(chunk_type + data) & 0xFFFFFFFF)
+              )
+
+          raw_data = zlib.compress(b"".join(rows), level=6)
+          ihdr = struct.pack("!IIBBBBB", w, h, 8, 2, 0, 0, 0)
+          png_bytes = (
+              b"\x89PNG\r\n\x1a\n"
+              + png_chunk(b"IHDR", ihdr)
+              + png_chunk(b"IDAT", raw_data)
+              + png_chunk(b"IEND", b"")
+          )
+
+          with open("assets/app_icon.png", "wb") as f:
+              f.write(png_bytes)
+          print("Generated polished icon at assets/app_icon.png")
+          EOF
 
       - name: Add Android permissions
         run: |
@@ -46,7 +113,6 @@ jobs:
           python3 - << 'EOF'
           import glob, os, re
 
-          # 1. Patch main app gradle
           for path in glob.glob("android/app/build.gradle*"):
               with open(path, "r", encoding="utf-8") as f:
                   text = f.read()
@@ -58,7 +124,6 @@ jobs:
                   f.write(text)
               print("Patched app gradle:", path)
 
-          # 2. Patch cached file_picker android build.gradle*
           cache_roots = [
               os.environ.get("PUB_CACHE", ""),
               os.path.expanduser("~/.pub-cache"),
