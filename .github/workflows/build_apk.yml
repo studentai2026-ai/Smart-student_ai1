@@ -40,8 +40,10 @@ jobs:
         run: |
           python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); add="    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>\n"; s=s.replace("<application", add+"    <application", 1) if "android.permission.INTERNET" not in s else s; open(p,"w").write(s)'
 
-      - name: Set compileSdk and targetSdk to 37
+      - name: Generate icons and set SDK 37
         run: |
+          flutter pub get
+          dart run flutter_launcher_icons
           python3 - << 'EOF'
           import glob, re
 
@@ -49,24 +51,22 @@ jobs:
               with open(path, "r", encoding="utf-8") as f:
                   text = f.read()
 
-              text = re.sub(r"\bcompileSdk\s*=\s*[^\s\n\r;]+", "compileSdk = 37", text)
-              text = re.sub(r"\bcompileSdkVersion\s+\S+", "compileSdkVersion 37", text)
-              text = re.sub(r"\btargetSdk\s*=\s*[^\s\n\r;]+", "targetSdk = 37", text)
-              text = re.sub(r"\btargetSdkVersion\s+\S+", "targetSdkVersion 37", text)
+              text = re.sub(r"\bcompileSdk\s*=\s*[^\n\r;]+", "compileSdk = 37", text)
+              text = re.sub(r"\bcompileSdkVersion\s+[^\n\r;]+", "compileSdkVersion 37", text)
+              text = re.sub(r"\btargetSdk\s*=\s*[^\n\r;]+", "targetSdk = 37", text)
+              text = re.sub(r"\btargetSdkVersion\s+[^\n\r;]+", "targetSdkVersion 37", text)
 
               with open(path, "w", encoding="utf-8") as f:
                   f.write(text)
 
-              print("Updated:", path)
+              print("=== Patched:", path, "===")
               for line in text.splitlines():
                   if "compileSdk" in line or "targetSdk" in line:
-                      print(" ", line)
+                      print("  ", line)
           EOF
 
-      - name: Upgrade packages, generate icons, and build APK
+      - name: Build APK
         run: |
-          flutter pub upgrade
-          dart run flutter_launcher_icons
           flutter build apk --release --no-tree-shake-icons
 
       - name: Upload APK
