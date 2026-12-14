@@ -56,30 +56,29 @@ jobs:
           python3 -c '
           import glob, os, re
 
-          patterns = [
-              (r"compileSdk\s*=\s*[^\r\n]+", "compileSdk = 36"),
-              (r"compileSdk\s*\([^\)\r\n]*\)", "compileSdk(36)"),
-              (r"compileSdkVersion\s*=?\s*[^\r\n]+", "compileSdkVersion = 36"),
-              (r"compileSdkVersion\s*\([^\)\r\n]*\)", "compileSdkVersion(36)"),
-              (r"targetSdk\s*=\s*[^\r\n]+", "targetSdk = 36"),
-              (r"targetSdk\s*\([^\)\r\n]*\)", "targetSdk(36)"),
-              (r"targetSdkVersion\s*=?\s*[^\r\n]+", "targetSdkVersion = 36"),
-              (r"targetSdkVersion\s*\([^\)\r\n]*\)", "targetSdkVersion(36)"),
-          ]
-
           for gradle_file in glob.glob("android/**/*", recursive=True):
               if os.path.isfile(gradle_file) and gradle_file.endswith((".gradle", ".gradle.kts")):
                   with open(gradle_file, "r", encoding="utf-8") as f:
                       content = f.read()
-                  updated = content
-                  for pat, rep in patterns:
-                      updated = re.sub(pat, rep, updated)
+                  updated = re.sub(r"compileSdk\s*=?\s*\(?[^\)\r\n]+\)?", "compileSdk = 37", content)
+                  updated = re.sub(r"compileSdkVersion\s*=?\s*\(?[^\)\r\n]+\)?", "compileSdkVersion = 37", updated)
+                  updated = re.sub(r"targetSdk\s*=?\s*\(?[^\)\r\n]+\)?", "targetSdk = 36", updated)
+                  updated = re.sub(r"targetSdkVersion\s*=?\s*\(?[^\)\r\n]+\)?", "targetSdkVersion = 36", updated)
                   if updated != content:
                       with open(gradle_file, "w", encoding="utf-8") as f:
                           f.write(updated)
                   for line in updated.splitlines():
                       if "compileSdk" in line or "targetSdk" in line:
                           print(f"{gradle_file}: {line.strip()}")
+
+          gp = "android/gradle.properties"
+          if os.path.exists(gp):
+              with open(gp, "r", encoding="utf-8") as f:
+                  gcontent = f.read()
+              if "android.compileSdkVersion" not in gcontent:
+                  gcontent += "\nandroid.compileSdkVersion=37\nflutter.compileSdkVersion=37\n"
+                  with open(gp, "w", encoding="utf-8") as f:
+                      f.write(gcontent)
           '
 
       - name: Build release APK
