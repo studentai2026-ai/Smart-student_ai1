@@ -90,9 +90,31 @@ jobs:
                   if updated != content:
                       with open(gradle_file, "w", encoding="utf-8") as f:
                           f.write(updated)
-                  for line in new_lines:
-                      if "compileSdk" in line or "targetSdk" in line:
-                          print(f"{gradle_file}: {line.strip()}")
+
+          gp = "android/gradle.properties"
+          gcontent = ""
+          if os.path.exists(gp):
+              with open(gp, "r", encoding="utf-8") as f:
+                  gcontent = f.read()
+
+          gcontent = re.sub(r"^flutter\.compileSdkVersion=.*$", "", gcontent, flags=re.M)
+          gcontent = re.sub(r"^flutter\.targetSdkVersion=.*$", "", gcontent, flags=re.M)
+          gcontent = gcontent.strip() + "\nflutter.compileSdkVersion=37\nflutter.targetSdkVersion=36\n"
+          with open(gp, "w", encoding="utf-8") as f:
+              f.write(gcontent)
+
+          print("--- android/gradle.properties ---")
+          for l in gcontent.splitlines():
+              if "SdkVersion" in l:
+                  print(l)
+
+          app_kts = "android/app/build.gradle.kts"
+          if os.path.exists(app_kts):
+              print("--- android/app/build.gradle.kts ---")
+              with open(app_kts, "r", encoding="utf-8") as f:
+                  for l in f.read().splitlines():
+                      if "compileSdk" in l or "targetSdk" in l:
+                          print(l.strip())
           EOF
 
       - name: Build release APK
