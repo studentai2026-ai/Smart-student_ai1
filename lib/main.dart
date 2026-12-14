@@ -8,8 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// 
-const String kDefaultProxyUrl = 'https://smart-student-ai1.vercel.app';
+// رابط سيرفر Vercel الوسيط الذي يحمي مفتاح OpenRouter
+const String kDefaultProxyUrl = 'https://smart-student-ai1.vercel.app/api/chat';
 const String kDefaultOpenRouterModel = 'openrouter/free';
 
 void main() {
@@ -262,7 +262,7 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
 
   Future<void> _sendRequest({String? followUpQuestion}) async {
     final endpoint = await _getProxyUrl();
-    if (endpoint.isEmpty || endpoint.contains('YOUR_VERCEL_PROJECT')) {
+    if (endpoint.isEmpty) {
       setState(() {
         _resultText =
             'يرجى وضع رابط السيرفر الخاص بك على Vercel في الكود أو في تبويب الإعدادات.';
@@ -674,8 +674,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final savedProxy = prefs.getString('proxy_url')?.trim() ?? '';
     setState(() {
-      _proxyController.text = prefs.getString('proxy_url') ?? kDefaultProxyUrl;
+      _proxyController.text =
+          savedProxy.isNotEmpty ? savedProxy : kDefaultProxyUrl;
       _modelController.text =
           prefs.getString('openrouter_model') ?? kDefaultOpenRouterModel;
       _selectedTone = prefs.getString('assistant_tone') ?? 'مشجّع ومرح';
@@ -684,11 +686,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _saveSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final cleanedProxy = _proxyController.text.trim();
     await prefs.setString(
       'proxy_url',
-      _proxyController.text.trim().isEmpty
-          ? kDefaultProxyUrl
-          : _proxyController.text.trim(),
+      cleanedProxy.isEmpty ? kDefaultProxyUrl : cleanedProxy,
     );
     await prefs.setString(
       'openrouter_model',
@@ -718,7 +719,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ? kDefaultOpenRouterModel
         : _modelController.text.trim();
 
-    if (endpoint.isEmpty || endpoint.contains('YOUR_VERCEL_PROJECT')) {
+    if (endpoint.isEmpty) {
       setState(() {
         _isTesting = false;
         _testStatus = 'يرجى إدخال رابط سيرفر Vercel الصحيح أولاً.';
@@ -778,7 +779,7 @@ class _SettingsPageState extends State<SettingsPage> {
           TextField(
             controller: _proxyController,
             decoration: const InputDecoration(
-              hintText: 'https://your-project.vercel.app/api/chat',
+              hintText: 'https://smart-student-ai1.vercel.app/api/chat',
               border: OutlineInputBorder(),
             ),
           ),
