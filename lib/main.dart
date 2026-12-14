@@ -9,7 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ضع مفتاح OpenRouter الجديد هنا
-const String kDefaultOpenRouterApiKey = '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';
+const String kDefaultOpenRouterApiKey = 'PUT_YOUR_NEW_OPENROUTER_KEY_HERE';
 const String kDefaultOpenRouterModel = 'openrouter/free';
 
 void main() {
@@ -244,6 +244,22 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
     }
   }
 
+  String _extractErrorDetail(String rawBody) {
+    try {
+      final decoded = jsonDecode(rawBody);
+      if (decoded is Map && decoded['error'] != null) {
+        final err = decoded['error'];
+        if (err is Map) {
+          final msg = err['message']?.toString() ?? '';
+          final code = err['code']?.toString() ?? '';
+          return code.isNotEmpty ? '$msg ($code)' : msg;
+        }
+        return err.toString();
+      }
+    } catch (_) {}
+    return rawBody.length > 240 ? '${rawBody.substring(0, 240)}...' : rawBody;
+  }
+
   Future<void> _sendRequest({String? followUpQuestion}) async {
     final apiKey = await _getApiKey();
     if (apiKey.isEmpty || apiKey == 'PUT_YOUR_NEW_OPENROUTER_KEY_HERE') {
@@ -322,8 +338,9 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
         }),
       );
 
+      final bodyText = utf8.decode(response.bodyBytes);
       if (response.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        final data = jsonDecode(bodyText);
         final reply = data['choices']?[0]?['message']?['content']?.toString() ??
             'لم يتم استلام رد.';
         await widget.onXpEarned(10);
@@ -333,9 +350,10 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
           if (followUpQuestion != null) _followUpController.clear();
         });
       } else {
+        final detail = _extractErrorDetail(bodyText);
         setState(() {
           _resultText =
-              'تعذر إكمال الطلب (رمز ${response.statusCode}). تأكد من المفتاح والنموذج في الكود أو الإعدادات.';
+              'تعذر إكمال الطلب (رمز ${response.statusCode}).\nتفاصيل الخادم: $detail';
         });
       }
     } catch (e) {
@@ -642,6 +660,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final TextEditingController _keyController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
   String _selectedTone = 'مشجّع ومرح';
+  String _testStatus = '';
+  bool _isTesting = false;
 
   final List<String> _tones = [
     'مشجّع ومرح',
@@ -680,6 +700,66 @@ class _SettingsPageState extends State<SettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تم حفظ الإعدادات بنجاح ✅')),
       );
+    }
+  }
+
+  Future<void> _testApiKey() async {
+    setState(() {
+      _isTesting = true;
+      _testStatus = 'جاري فحص المفتاح والنموذج...';
+    });
+
+    final typedKey = _keyController.text.trim();
+    final apiKey = typedKey.isNotEmpty ? typedKey : kDefaultOpenRouterApiKey.trim();
+    final model = _modelController.text.trim().isEmpty
+        ? kDefaultOpenRouterModel
+        : _modelController.text.trim();
+
+    if (apiKey.isEmpty || apiKey == 'PUT_YOUR_NEW_OPENROUTER_KEY_HERE') {
+      setState(() {
+        _isTesting = false;
+        _testStatus = 'لم يتم إدخال مفتاح صالح بعد.';
+      });
+      return;
+    }
+
+    try {
+      final response = await http.post(
+        Uri.parse('https://openrouter.ai/api/v1/chat/completions'),
+        headers: {
+          'Authorization': 'Bearer $apiKey',
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://github.com/studentai2026-ai/Smart-student_ai1',
+          'X-Title': 'Study AI Assistant',
+        },
+        body: jsonEncode({
+          'model': model,
+          'max_tokens': 10,
+          'messages': [
+            {'role': 'user', 'content': 'قل كلمة واحدة: جاهز'},
+          ],
+        }),
+      );
+
+      final bodyText = utf8.decode(response.bodyBytes);
+      if (response.statusCode == 200) {
+        setState(() {
+          _testStatus = 'المفتاح يعمل بنجاح! (رمز 200) ✅';
+        });
+      } else {
+        setState(() {
+          _testStatus =
+              'فشل الاختبار (رمز ${response.statusCode}):\n$bodyText';
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _testStatus = 'خطأ اتصال أثناء الاختبار: $e';
+      });
+    } finally {
+      setState(() {
+        _isTesting = false;
+      });
     }
   }
 
@@ -737,6 +817,32 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: const Icon(Icons.save),
             label: const Text('حفظ الإعدادات'),
           ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _isTesting ? null : _testApiKey,
+            icon: _isTesting
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.key),
+            label: Text(_isTesting ? 'جاري الفحص...' : 'اختبار المفتاح الآن'),
+          ),
+          if (_testStatus.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: SelectableText(
+                _testStatus,
+                style: const TextStyle(fontSize: 13, height: 1.5),
+              ),
+            ),
+          ],
         ],
       ),
     );
