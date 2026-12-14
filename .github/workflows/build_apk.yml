@@ -43,7 +43,7 @@ jobs:
       - name: Set compileSdk and targetSdk to 37
         run: |
           python3 - << 'EOF'
-          import glob, os, re
+          import glob, re
 
           for path in glob.glob("android/app/build.gradle*"):
               with open(path, "r", encoding="utf-8") as f:
@@ -61,19 +61,12 @@ jobs:
               for line in text.splitlines():
                   if "compileSdk" in line or "targetSdk" in line:
                       print(" ", line)
-
-          props_path = "android/gradle.properties"
-          if os.path.exists(props_path):
-              with open(props_path, "r", encoding="utf-8") as f:
-                  props = f.read()
-              if "android.suppressUnsupportedCompileSdk" not in props:
-                  with open(props_path, "w", encoding="utf-8") as f:
-                      f.write(props.rstrip() + "\nandroid.suppressUnsupportedCompileSdk=34\n")
           EOF
 
-      - name: Generate icons and build APK
+      - name: Upgrade dependencies, generate icons, and build APK
         run: |
           flutter pub get
+          flutter pub upgrade file_picker
           dart run flutter_launcher_icons
           flutter build apk --release --no-tree-shake-icons
 
