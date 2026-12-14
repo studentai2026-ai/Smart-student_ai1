@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// رابط سيرفر Vercel الوسيط الذي يحمي مفتاح OpenRouter
 const String kDefaultProxyUrl = 'https://smart-student-ai1.vercel.app/api/chat';
 const String kDefaultOpenRouterModel = 'openrouter/free';
 
@@ -22,7 +22,7 @@ class StudyAiApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'مساعد الدراسة التفاعلي',
+      title: 'مساعد الدراسة الذكي',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -50,6 +50,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 0;
   int _xpPoints = 0;
   List<dynamic> _savedNotes = [];
+  String? _pendingNoteReviewText;
 
   @override
   void initState() {
@@ -103,6 +104,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
+  void _quizFromNote(String noteContent) {
+    setState(() {
+      _pendingNoteReviewText = noteContent;
+      _selectedIndex = 0;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -110,10 +118,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         xpPoints: _xpPoints,
         onXpEarned: _addXp,
         onSaveNote: _saveNote,
+        initialReviewContent: _pendingNoteReviewText,
+        onConsumeReviewContent: () {
+          setState(() {
+            _pendingNoteReviewText = null;
+          });
+        },
       ),
       NotesPage(
         notes: _savedNotes,
         onDeleteNote: _deleteNote,
+        onQuizFromNote: _quizFromNote,
       ),
       const SettingsPage(),
     ];
@@ -128,8 +143,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.school_outlined),
-            selectedIcon: Icon(Icons.school),
+            icon: Icon(Icons.smart_toy_outlined),
+            selectedIcon: Icon(Icons.smart_toy),
             label: 'المساعد',
           ),
           NavigationDestination(
@@ -152,12 +167,16 @@ class AssistantHomePage extends StatefulWidget {
   final int xpPoints;
   final Future<void> Function(int) onXpEarned;
   final Future<void> Function(String title, String content) onSaveNote;
+  final String? initialReviewContent;
+  final VoidCallback onConsumeReviewContent;
 
   const AssistantHomePage({
     super.key,
     required this.xpPoints,
     required this.onXpEarned,
     required this.onSaveNote,
+    this.initialReviewContent,
+    required this.onConsumeReviewContent,
   });
 
   @override
@@ -192,6 +211,23 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
     'ممتاز! هل أنت مستعد لسؤال إضافي؟ 🎯',
     'تركيزك اليوم مذهل، واصل التقدم 🌟',
   ];
+
+  @override
+  void didUpdateWidget(covariant AssistantHomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialReviewContent != null &&
+        widget.initialReviewContent!.isNotEmpty) {
+      final text = widget.initialReviewContent!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        widget.onConsumeReviewContent();
+        setState(() {
+          _selectedMode = 'اختبار 5 أسئلة';
+          _inputController.text = text;
+        });
+        _sendRequest();
+      });
+    }
+  }
 
   Future<String> _getProxyUrl() async {
     final prefs = await SharedPreferences.getInstance();
@@ -264,8 +300,7 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
     final endpoint = await _getProxyUrl();
     if (endpoint.isEmpty) {
       setState(() {
-        _resultText =
-            'يرجى وضع رابط السيرفر الخاص بك على Vercel في الكود أو في تبويب الإعدادات.';
+        _resultText = 'يرجى وضع رابط السيرفر في تبويب الإعدادات.';
       });
       return;
     }
@@ -290,7 +325,7 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
       final tone = await _getTone();
 
       final systemInstruction =
-          'أنت مساعد دراسي عربي ذكي. أسلوبك الحالي: $tone. '
+          'أنت روبوت مساعد دراسي عربي ذكي ولطيف. أسلوبك الحالي: $tone. '
           'المطلوب منك تنفيذ وضع: ($_selectedMode) بوضوح وتنظيم وباللغة العربية.';
 
       final buffer = StringBuffer();
@@ -370,7 +405,14 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مساعد الدراسة التفاعلي'),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.smart_toy_rounded, size: 22),
+            SizedBox(width: 8),
+            Text('مساعد الدراسة الذكي'),
+          ],
+        ),
         centerTitle: true,
         actions: [
           Container(
@@ -519,6 +561,13 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
                           ),
                           const Spacer(),
                           IconButton(
+                            tooltip: 'مشاركة',
+                            icon: const Icon(Icons.share_outlined),
+                            onPressed: () {
+                              Share.share(_resultText);
+                            },
+                          ),
+                          IconButton(
                             tooltip: 'نسخ',
                             icon: const Icon(Icons.copy),
                             onPressed: () {
@@ -596,11 +645,13 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
 class NotesPage extends StatelessWidget {
   final List<dynamic> notes;
   final Future<void> Function(int index) onDeleteNote;
+  final void Function(String noteContent) onQuizFromNote;
 
   const NotesPage({
     super.key,
     required this.notes,
     required this.onDeleteNote,
+    required this.onQuizFromNote,
   });
 
   @override
@@ -618,6 +669,7 @@ class NotesPage extends StatelessWidget {
               itemCount: notes.length,
               itemBuilder: (context, index) {
                 final note = notes[index] as Map;
+                final content = (note['content'] ?? '').toString();
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
                   child: ExpansionTile(
@@ -628,14 +680,36 @@ class NotesPage extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     subtitle: Text((note['date'] ?? '').toString()),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete_outline, color: Colors.red),
-                      onPressed: () => onDeleteNote(index),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'مشاركة',
+                          icon: const Icon(Icons.share_outlined),
+                          onPressed: () => Share.share(content),
+                        ),
+                        IconButton(
+                          tooltip: 'حذف',
+                          icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          onPressed: () => onDeleteNote(index),
+                        ),
+                      ],
                     ),
                     children: [
                       Padding(
                         padding: const EdgeInsets.all(14),
-                        child: SelectableText((note['content'] ?? '').toString()),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SelectableText(content),
+                            const SizedBox(height: 12),
+                            FilledButton.tonalIcon(
+                              onPressed: () => onQuizFromNote(content),
+                              icon: const Icon(Icons.quiz_outlined),
+                              label: const Text('اختبرني في هذه الملاحظة 🎯'),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -664,6 +738,12 @@ class _SettingsPageState extends State<SettingsPage> {
     'مشجّع ومرح',
     'مباشر وسريع',
     'أكاديمي مفصّل',
+  ];
+
+  final List<String> _quickModels = [
+    'openrouter/free',
+    'google/gemma-3-27b-it:free',
+    'meta-llama/llama-3.3-70b-instruct:free',
   ];
 
   @override
@@ -718,14 +798,6 @@ class _SettingsPageState extends State<SettingsPage> {
     final model = _modelController.text.trim().isEmpty
         ? kDefaultOpenRouterModel
         : _modelController.text.trim();
-
-    if (endpoint.isEmpty) {
-      setState(() {
-        _isTesting = false;
-        _testStatus = 'يرجى إدخال رابط سيرفر Vercel الصحيح أولاً.';
-      });
-      return;
-    }
 
     try {
       final response = await http.post(
@@ -785,8 +857,23 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 16),
           const Text(
-            'اسم النموذج (Model):',
+            'اسم النموذج (Model) أو اختر نموذجاً سريعاً:',
             style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: _quickModels.map((m) {
+              return ActionChip(
+                label: Text(m, style: const TextStyle(fontSize: 12)),
+                onPressed: () {
+                  setState(() {
+                    _modelController.text = m;
+                  });
+                },
+              );
+            }).toList(),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -844,6 +931,13 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ],
+          const SizedBox(height: 24),
+          const Center(
+            child: Text(
+              'مساعد الدراسة الذكي • الإصدار 1.1.0',
+              style: TextStyle(color: Colors.grey, fontSize: 12),
+            ),
+          ),
         ],
       ),
     );
