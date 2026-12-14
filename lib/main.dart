@@ -12,6 +12,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 const String kDefaultProxyUrl = 'https://smart-student-ai1.vercel.app/api/chat';
 const String kDefaultOpenRouterModel = 'openrouter/free';
 
+const int kFreeDailyLimit = 8;
+const int kProDailyLimit = 100;
+const int kBonusRewardAttempts = 3;
+const List<String> kValidActivationCodes = [
+  'STUDY-PRO-2026',
+  'SMART-STUDENT',
+  'SUDAN-VIP',
+];
+
 void main() {
   runApp(const StudyAiApp());
 }
@@ -52,19 +61,104 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   List<dynamic> _savedNotes = [];
   String? _pendingNoteReviewText;
 
+  bool _isPro = false;
+  int _usedToday = 0;
+  int _bonusToday = 0;
+
   @override
   void initState() {
     super.initState();
     _loadLocalData();
   }
 
+  String _todayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _loadLocalData() async {
     final prefs = await SharedPreferences.getInstance();
     final xp = prefs.getInt('study_xp_points') ?? 0;
     final notesJson = prefs.getStringList('saved_study_notes') ?? [];
+    final isPro = prefs.getBool('is_pro_plan') ?? false;
+
+    final savedDay = prefs.getString('quota_day_key') ?? '';
+    final today = _todayKey();
+    int used = 0;
+    int bonus = 0;
+
+    if (savedDay == today) {
+      used = prefs.getInt('quota_used_today') ?? 0;
+      bonus = prefs.getInt('quota_bonus_today') ?? 0;
+    } else {
+      await prefs.setString('quota_day_key', today);
+      await prefs.setInt('quota_used_today', 0);
+      await prefs.setInt('quota_bonus_today', 0);
+    }
+
     setState(() {
       _xpPoints = xp;
       _savedNotes = notesJson.map((e) => jsonDecode(e)).toList();
+      _isPro = isPro;
+      _usedToday = used;
+      _bonusToday = bonus;
+    });
+  }
+
+  int get _dailyAllowance {
+    final base = _isPro ? kProDailyLimit : kFreeDailyLimit;
+    return base + _bonusToday;
+  }
+
+  int get _remainingAttempts => max(0, _dailyAllowance - _usedToday);
+
+  Future<bool> _consumeAttempt() async {
+    final prefs = await SharedPreferences.getInstance();
+    final today = _todayKey();
+    if ((prefs.getString('quota_day_key') ?? '') != today) {
+      await prefs.setString('quota_day_key', today);
+      await prefs.setInt('quota_used_today', 0);
+      await prefs.setInt('quota_bonus_today', 0);
+      setState(() {
+        _usedToday = 0;
+        _bonusToday = 0;
+      });
+    }
+
+    if (_remainingAttempts <= 0) {
+      return false;
+    }
+
+    final nextUsed = _usedToday + 1;
+    await prefs.setInt('quota_used_today', nextUsed);
+    setState(() {
+      _usedToday = nextUsed;
+    });
+    return true;
+  }
+
+  Future<void> _grantBonusAttempts() async {
+    final prefs = await SharedPreferences.getInstance();
+    final nextBonus = _bonusToday + kBonusRewardAttempts;
+    await prefs.setInt('quota_bonus_today', nextBonus);
+    setState(() {
+      _bonusToday = nextBonus;
+    });
+  }
+
+  Future<void> _activateProPlan() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('is_pro_plan', true);
+    setState(() {
+      _isPro = true;
+    });
+  }
+
+  Future<void> _resetProPlan() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('is_pro_plan', false);
+    setState(() {
+      _isPro = false;
     });
   }
 
@@ -116,6 +210,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final pages = [
       AssistantHomePage(
         xpPoints: _xpPoints,
+        isPro: _isPro,
+        remainingAttempts: _remainingAttempts,
+        dailyAllowance: _dailyAllowance,
+        onConsumeAttempt: _consumeAttempt,
+        onGrantBonusAttempts: _grantBonusAttempts,
+        onOpenProSettings: () => setState(() => _selectedIndex = 2),
         onXpEarned: _addXp,
         onSaveNote: _saveNote,
         initialReviewContent: _pendingNoteReviewText,
@@ -130,7 +230,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onDeleteNote: _deleteNote,
         onQuizFromNote: _quizFromNote,
       ),
-      const SettingsPage(),
+      SettingsPage(
+        isPro: _isPro,
+        remainingAttempts: _remainingAttempts,
+        dailyAllowance: _dailyAllowance,
+        onActivatePro: _activateProPlan,
+        onResetPro: _resetProPlan,
+      ),
     ];
 
     return Scaffold(
@@ -165,6 +271,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
 class AssistantHomePage extends StatefulWidget {
   final int xpPoints;
+  final bool isPro;
+  final int remainingAttempts;
+  final int dailyAllowance;
+  final Future<bool> Function() onConsumeAttempt;
+  final Future<void> Function() onGrantBonusAttempts;
+  final VoidCallback onOpenProSettings;
   final Future<void> Function(int) onXpEarned;
   final Future<void> Function(String title, String content) onSaveNote;
   final String? initialReviewContent;
@@ -173,6 +285,12 @@ class AssistantHomePage extends StatefulWidget {
   const AssistantHomePage({
     super.key,
     required this.xpPoints,
+    required this.isPro,
+    required this.remainingAttempts,
+    required this.dailyAllowance,
+    required this.onConsumeAttempt,
+    required this.onGrantBonusAttempts,
+    required this.onOpenProSettings,
     required this.onXpEarned,
     required this.onSaveNote,
     this.initialReviewContent,
@@ -296,6 +414,52 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
     return rawBody.length > 240 ? '${rawBody.substring(0, 240)}...' : rawBody;
   }
 
+  Future<void> _showLimitReachedDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('انتهى رصيد المحاولات اليومية'),
+          content: const Text(
+            'يمكنك الحصول على محاولات إضافية فوراً عبر مكافأة اليوم، أو الترقية إلى الباقة المميزة لزيادة الحد اليومي وتقليل الإعلانات.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إغلاق'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await widget.onGrantBonusAttempts();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'تمت إضافة +$kBonusRewardAttempts محاولات إضافية اليوم 🎉',
+                      ),
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.card_giftcard),
+              label: const Text('مكافأة +3 محاولات'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                widget.onOpenProSettings();
+              },
+              icon: const Icon(Icons.workspace_premium),
+              label: const Text('الباقة المميزة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _sendRequest({String? followUpQuestion}) async {
     final endpoint = await _getProxyUrl();
     if (endpoint.isEmpty) {
@@ -312,6 +476,12 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
       setState(() {
         _resultText = 'اكتب سؤالاً أو موضوعاً، أو أرفق صورة أو ملفاً للبدء.';
       });
+      return;
+    }
+
+    final allowed = await widget.onConsumeAttempt();
+    if (!allowed) {
+      await _showLimitReachedDialog();
       return;
     }
 
@@ -440,6 +610,44 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: widget.isPro
+                    ? Colors.indigo.shade50
+                    : Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    widget.isPro ? Icons.workspace_premium : Icons.bolt_outlined,
+                    size: 18,
+                    color: widget.isPro
+                        ? Colors.indigo
+                        : Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.isPro
+                          ? 'الباقة المميزة مفعّلة • المتبقي اليوم: ${widget.remainingAttempts}/${widget.dailyAllowance}'
+                          : 'الباقة المجانية • المتبقي اليوم: ${widget.remainingAttempts}/${widget.dailyAllowance}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (!widget.isPro)
+                    TextButton(
+                      onPressed: widget.onOpenProSettings,
+                      child: const Text('ترقية', style: TextStyle(fontSize: 12)),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -635,6 +843,24 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
                 ),
               ),
             ],
+            if (!widget.isPro) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
+                child: const Text(
+                  'مساحة إعلانية خفيفة • فعّل الباقة المميزة من الإعدادات لزيادة الحد اليومي وتقليل الإعلانات.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11.5),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -721,7 +947,20 @@ class NotesPage extends StatelessWidget {
 }
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  final bool isPro;
+  final int remainingAttempts;
+  final int dailyAllowance;
+  final Future<void> Function() onActivatePro;
+  final Future<void> Function() onResetPro;
+
+  const SettingsPage({
+    super.key,
+    required this.isPro,
+    required this.remainingAttempts,
+    required this.dailyAllowance,
+    required this.onActivatePro,
+    required this.onResetPro,
+  });
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -730,6 +969,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   final TextEditingController _proxyController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
+  final TextEditingController _codeController = TextEditingController();
   String _selectedTone = 'مشجّع ومرح';
   String _testStatus = '';
   bool _isTesting = false;
@@ -782,6 +1022,25 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تم حفظ الإعدادات بنجاح ✅')),
+      );
+    }
+  }
+
+  Future<void> _redeemCode() async {
+    final entered = _codeController.text.trim().toUpperCase();
+    if (entered.isEmpty) return;
+
+    if (kValidActivationCodes.contains(entered)) {
+      await widget.onActivatePro();
+      _codeController.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم تفعيل الباقة المميزة بنجاح ⭐')),
+        );
+      }
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('كود التفعيل غير صحيح')),
       );
     }
   }
@@ -843,6 +1102,76 @@ class _SettingsPageState extends State<SettingsPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.workspace_premium, color: Colors.indigo),
+                      const SizedBox(width: 8),
+                      Text(
+                        widget.isPro
+                            ? 'الباقة المميزة (Pro) — مفعّلة'
+                            : 'الباقة المجانية (Free)',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'رصيد اليوم المتبقي: ${widget.remainingAttempts} من ${widget.dailyAllowance} محاولة',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'للتفعيل عبر التحويل المحلي في السودان (مثل بنكك أو المحافظ المحلية)، تواصل مع المطوّر لاستلام كود التفعيل ثم أدخله أدناه.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _codeController,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: const InputDecoration(
+                            hintText: 'أدخل كود التفعيل (مثال: STUDY-PRO-2026)',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: _redeemCode,
+                        child: const Text('تفعيل'),
+                      ),
+                    ],
+                  ),
+                  if (widget.isPro) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: widget.onResetPro,
+                        child: const Text('العودة إلى الباقة المجانية'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           const Text(
             'رابط سيرفر Vercel (/api/chat):',
             style: TextStyle(fontWeight: FontWeight.bold),
@@ -934,7 +1263,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 24),
           const Center(
             child: Text(
-              'مساعد الدراسة الذكي • الإصدار 1.1.0',
+              'مساعد الدراسة الذكي • الإصدار 1.2.0',
               style: TextStyle(color: Colors.grey, fontSize: 12),
             ),
           ),
