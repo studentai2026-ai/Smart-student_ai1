@@ -33,18 +33,22 @@ jobs:
 
       - name: Generate cute robot icon and update app label
         run: |
+          if [ ! -d "android" ]; then
+            flutter create --platforms=android .
+          fi
           python3 -m pip install --quiet pillow
           python3 scripts/generate_robot_icon.py
           flutter pub get
           dart run flutter_launcher_icons
           python3 -c '
-          import re
+          import os, re
           p = "android/app/src/main/AndroidManifest.xml"
-          with open(p, "r", encoding="utf-8") as f:
-              s = f.read()
-          s = re.sub(r"android:label=\"[^\"]+\"", "android:label=\"مساعد الدراسة الذكي\"", s)
-          with open(p, "w", encoding="utf-8") as f:
-              f.write(s)
+          if os.path.exists(p):
+              with open(p, "r", encoding="utf-8") as f:
+                  s = f.read()
+              s = re.sub(r"android:label=\"[^\"]+\"", "android:label=\"مساعد الدراسة الذكي\"", s)
+              with open(p, "w", encoding="utf-8") as f:
+                  f.write(s)
           '
 
       - name: Ensure compatible Android SDK and NDK settings
