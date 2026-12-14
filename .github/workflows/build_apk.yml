@@ -40,37 +40,46 @@ jobs:
         run: |
           python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); add="    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\"/>\n    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\"/>\n"; s=s.replace("<application", add+"    <application", 1) if "android.permission.INTERNET" not in s else s; open(p,"w").write(s)'
 
-      - name: Prepare dependencies and SDK 37
+      - name: Prepare dependencies and patch SDK 37
         run: |
           flutter pub get
           python3 - << 'EOF'
           import glob, os, re
 
+          # 1. Patch main app gradle
           for path in glob.glob("android/app/build.gradle*"):
               with open(path, "r", encoding="utf-8") as f:
                   text = f.read()
-
-              text = re.sub(r"\bcompileSdk\s*=\s*[^\s\n\r;]+", "compileSdk = 37", text)
-              text = re.sub(r"\bcompileSdkVersion\s+\S+", "compileSdkVersion 37", text)
-              text = re.sub(r"\btargetSdk\s*=\s*[^\s\n\r;]+", "targetSdk = 37", text)
-              text = re.sub(r"\btargetSdkVersion\s+\S+", "targetSdkVersion 37", text)
-
+              text = re.sub(r"\bcompileSdk\s*=\s*[^\n\r;]+", "compileSdk = 37", text)
+              text = re.sub(r"\bcompileSdkVersion\s+[^\n\r;]+", "compileSdkVersion 37", text)
+              text = re.sub(r"\btargetSdk\s*=\s*[^\n\r;]+", "targetSdk = 37", text)
+              text = re.sub(r"\btargetSdkVersion\s+[^\n\r;]+", "targetSdkVersion 37", text)
               with open(path, "w", encoding="utf-8") as f:
                   f.write(text)
+              print("Patched app gradle:", path)
 
-              print("Updated:", path)
-              for line in text.splitlines():
-                  if "compileSdk" in line or "targetSdk" in line:
-                      print(" ", line)
-
-          props_path = "android/gradle.properties"
-          if os.path.exists(props_path):
-              with open(props_path, "r", encoding="utf-8") as f:
-                  props = f.read()
-              if "android.suppressUnsupportedCompileSdk" not in props:
-                  with open(props_path, "w", encoding="utf-8") as f:
-                      f.write(props.rstrip() + "\nandroid.suppressUnsupportedCompileSdk=34\n")
-                  print("Updated:", props_path)
+          # 2. Patch cached file_picker android build.gradle*
+          cache_roots = [
+              os.environ.get("PUB_CACHE", ""),
+              os.path.expanduser("~/.pub-cache"),
+              "/root/.pub-cache",
+          ]
+          for root in cache_roots:
+              if not root or not os.path.isdir(root):
+                  continue
+              for dirpath, _, filenames in os.walk(root):
+                  if "file_picker" in dirpath and "android" in dirpath:
+                      for fn in filenames:
+                          if fn.startswith("build.gradle"):
+                              fp = os.path.join(dirpath, fn)
+                              with open(fp, "r", encoding="utf-8") as f:
+                                  g = f.read()
+                              g2 = re.sub(r"\bcompileSdk\s*=?\s*[^\s\n\r;]+", "compileSdk = 37", g)
+                              g2 = re.sub(r"\bcompileSdkVersion\s*\(?\s*[^\s\n\r;)]+\s*\)?", "compileSdkVersion 37", g2)
+                              if g2 != g:
+                                  with open(fp, "w", encoding="utf-8") as f:
+                                      f.write(g2)
+                                  print("Patched file_picker gradle:", fp)
           EOF
 
       - name: Generate icons and build APK
