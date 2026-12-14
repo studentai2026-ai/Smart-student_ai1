@@ -60,40 +60,39 @@ jobs:
               if os.path.isfile(gradle_file) and gradle_file.endswith((".gradle", ".gradle.kts")):
                   with open(gradle_file, "r", encoding="utf-8") as f:
                       content = f.read()
-                  updated = re.sub(r"compileSdk\s*=?\s*\(?[^\)\r\n]+\)?", "compileSdk = 37", content)
-                  updated = re.sub(r"compileSdkVersion\s*=?\s*\(?[^\)\r\n]+\)?", "compileSdkVersion = 37", updated)
-                  updated = re.sub(r"targetSdk\s*=?\s*\(?[^\)\r\n]+\)?", "targetSdk = 36", updated)
-                  updated = re.sub(r"targetSdkVersion\s*=?\s*\(?[^\)\r\n]+\)?", "targetSdkVersion = 36", updated)
+
+                  lines = content.splitlines()
+                  new_lines = []
+                  for line in lines:
+                      if re.search(r"\bcompileSdk(Version)?\b", line):
+                          if "=" in line:
+                              prefix = line.split("=", 1)[0]
+                              line = f"{prefix}= 37"
+                          elif "(" in line and ")" in line:
+                              prefix = line.split("(", 1)[0]
+                              line = f"{prefix}(37)"
+                          else:
+                              prefix = re.split(r"\bcompileSdk(Version)?\b", line)[0]
+                              line = f"{prefix}compileSdk = 37"
+                      elif re.search(r"\btargetSdk(Version)?\b", line):
+                          if "=" in line:
+                              prefix = line.split("=", 1)[0]
+                              line = f"{prefix}= 36"
+                          elif "(" in line and ")" in line:
+                              prefix = line.split("(", 1)[0]
+                              line = f"{prefix}(36)"
+                          else:
+                              prefix = re.split(r"\btargetSdk(Version)?\b", line)[0]
+                              line = f"{prefix}targetSdk = 36"
+                      new_lines.append(line)
+
+                  updated = "\n".join(new_lines) + "\n"
                   if updated != content:
                       with open(gradle_file, "w", encoding="utf-8") as f:
                           f.write(updated)
-                  for line in updated.splitlines():
+                  for line in new_lines:
                       if "compileSdk" in line or "targetSdk" in line:
                           print(f"{gradle_file}: {line.strip()}")
-
-          root_kts = "android/build.gradle.kts"
-          if os.path.exists(root_kts):
-              with open(root_kts, "r", encoding="utf-8") as f:
-                  rcontent = f.read()
-              sub_block = (
-                  "\nsubprojects {\n"
-                  "    fun applySdk37(project: Project) {\n"
-                  "        val androidExt = project.extensions.findByName(\"android\")\n"
-                  "        if (androidExt != null) {\n"
-                  "            try {\n"
-                  "                val method = androidExt.javaClass.getMethod(\"compileSdk\", Int::class.javaPrimitiveType)\n"
-                  "                method.invoke(androidExt, 37)\n"
-                  "            } catch (_: Exception) {}\n"
-                  "        }\n"
-                  "    }\n"
-                  "    project.plugins.withId(\"com.android.library\") { applySdk37(project) }\n"
-                  "    project.plugins.withId(\"com.android.application\") { applySdk37(project) }\n"
-                  "}\n"
-              )
-              if "applySdk37" not in rcontent:
-                  with open(root_kts, "w", encoding="utf-8") as f:
-                      f.write(rcontent + sub_block)
-                  print("Updated android/build.gradle.kts with direct plugin compileSdk=37 hook")
           EOF
 
       - name: Build release APK
