@@ -9,7 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ضع مفتاح OpenRouter الجديد هنا
-const String kDefaultOpenRouterApiKey = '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';
+const String kDefaultOpenRouterApiKey = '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';
 const String kDefaultOpenRouterModel = 'openrouter/free';
 
 void main() {
