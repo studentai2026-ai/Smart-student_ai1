@@ -8,8 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// ضع مفتاح OpenRouter الجديد هنا
-const String kDefaultOpenRouterApiKey = 'PUT_YOUR_NEW_OPENROUTER_KEY_HERE';
+// 
+const String kDefaultProxyUrl = 'https://smart-student-ai1.vercel.app';
 const String kDefaultOpenRouterModel = 'openrouter/free';
 
 void main() {
@@ -193,11 +193,11 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
     'تركيزك اليوم مذهل، واصل التقدم 🌟',
   ];
 
-  Future<String> _getApiKey() async {
+  Future<String> _getProxyUrl() async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString('openrouter_api_key')?.trim() ?? '';
+    final saved = prefs.getString('proxy_url')?.trim() ?? '';
     if (saved.isNotEmpty) return saved;
-    return kDefaultOpenRouterApiKey.trim();
+    return kDefaultProxyUrl.trim();
   }
 
   Future<String> _getModel() async {
@@ -261,11 +261,11 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
   }
 
   Future<void> _sendRequest({String? followUpQuestion}) async {
-    final apiKey = await _getApiKey();
-    if (apiKey.isEmpty || apiKey == 'PUT_YOUR_NEW_OPENROUTER_KEY_HERE') {
+    final endpoint = await _getProxyUrl();
+    if (endpoint.isEmpty || endpoint.contains('YOUR_VERCEL_PROJECT')) {
       setState(() {
         _resultText =
-            'يرجى وضع مفتاح OpenRouter الصحيح في الكود أو في تبويب الإعدادات.';
+            'يرجى وضع رابط السيرفر الخاص بك على Vercel في الكود أو في تبويب الإعدادات.';
       });
       return;
     }
@@ -322,12 +322,9 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
       }
 
       final response = await http.post(
-        Uri.parse('https://openrouter.ai/api/v1/chat/completions'),
+        Uri.parse(endpoint),
         headers: {
-          'Authorization': 'Bearer $apiKey',
           'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://github.com/studentai2026-ai/Smart-student_ai1',
-          'X-Title': 'Study AI Assistant',
         },
         body: jsonEncode({
           'model': model,
@@ -353,12 +350,12 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
         final detail = _extractErrorDetail(bodyText);
         setState(() {
           _resultText =
-              'تعذر إكمال الطلب (رمز ${response.statusCode}).\nتفاصيل الخادم: $detail';
+              'تعذر إكمال الطلب (رمز ${response.statusCode}).\nتفاصيل السيرفر: $detail';
         });
       }
     } catch (e) {
       setState(() {
-        _resultText = 'حدث خطأ أثناء الاتصال بالإنترنت: $e';
+        _resultText = 'حدث خطأ أثناء الاتصال بالسيرفر: $e';
       });
     } finally {
       setState(() {
@@ -657,7 +654,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  final TextEditingController _keyController = TextEditingController();
+  final TextEditingController _proxyController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
   String _selectedTone = 'مشجّع ومرح';
   String _testStatus = '';
@@ -678,7 +675,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
-      _keyController.text = prefs.getString('openrouter_api_key') ?? '';
+      _proxyController.text = prefs.getString('proxy_url') ?? kDefaultProxyUrl;
       _modelController.text =
           prefs.getString('openrouter_model') ?? kDefaultOpenRouterModel;
       _selectedTone = prefs.getString('assistant_tone') ?? 'مشجّع ومرح';
@@ -687,7 +684,12 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _saveSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('openrouter_api_key', _keyController.text.trim());
+    await prefs.setString(
+      'proxy_url',
+      _proxyController.text.trim().isEmpty
+          ? kDefaultProxyUrl
+          : _proxyController.text.trim(),
+    );
     await prefs.setString(
       'openrouter_model',
       _modelController.text.trim().isEmpty
@@ -703,34 +705,32 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> _testApiKey() async {
+  Future<void> _testServerConnection() async {
     setState(() {
       _isTesting = true;
-      _testStatus = 'جاري فحص المفتاح والنموذج...';
+      _testStatus = 'جاري فحص الاتصال بسيرفر Vercel...';
     });
 
-    final typedKey = _keyController.text.trim();
-    final apiKey = typedKey.isNotEmpty ? typedKey : kDefaultOpenRouterApiKey.trim();
+    final endpoint = _proxyController.text.trim().isEmpty
+        ? kDefaultProxyUrl.trim()
+        : _proxyController.text.trim();
     final model = _modelController.text.trim().isEmpty
         ? kDefaultOpenRouterModel
         : _modelController.text.trim();
 
-    if (apiKey.isEmpty || apiKey == 'PUT_YOUR_NEW_OPENROUTER_KEY_HERE') {
+    if (endpoint.isEmpty || endpoint.contains('YOUR_VERCEL_PROJECT')) {
       setState(() {
         _isTesting = false;
-        _testStatus = 'لم يتم إدخال مفتاح صالح بعد.';
+        _testStatus = 'يرجى إدخال رابط سيرفر Vercel الصحيح أولاً.';
       });
       return;
     }
 
     try {
       final response = await http.post(
-        Uri.parse('https://openrouter.ai/api/v1/chat/completions'),
+        Uri.parse(endpoint),
         headers: {
-          'Authorization': 'Bearer $apiKey',
           'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://github.com/studentai2026-ai/Smart-student_ai1',
-          'X-Title': 'Study AI Assistant',
         },
         body: jsonEncode({
           'model': model,
@@ -744,17 +744,17 @@ class _SettingsPageState extends State<SettingsPage> {
       final bodyText = utf8.decode(response.bodyBytes);
       if (response.statusCode == 200) {
         setState(() {
-          _testStatus = 'المفتاح يعمل بنجاح! (رمز 200) ✅';
+          _testStatus = 'السيرفر يعمل والمفتاح متصل بنجاح! (رمز 200) ✅';
         });
       } else {
         setState(() {
           _testStatus =
-              'فشل الاختبار (رمز ${response.statusCode}):\n$bodyText';
+              'فشل الاتصال بالسيرفر (رمز ${response.statusCode}):\n$bodyText';
         });
       }
     } catch (e) {
       setState(() {
-        _testStatus = 'خطأ اتصال أثناء الاختبار: $e';
+        _testStatus = 'خطأ أثناء الاتصال بالسيرفر: $e';
       });
     } finally {
       setState(() {
@@ -771,14 +771,14 @@ class _SettingsPageState extends State<SettingsPage> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'مفتاح OpenRouter (اتركه فارغاً لاستخدام المفتاح المدمج في الكود):',
+            'رابط سيرفر Vercel (/api/chat):',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           TextField(
-            controller: _keyController,
+            controller: _proxyController,
             decoration: const InputDecoration(
-              hintText: 'sk-or-v1-...',
+              hintText: 'https://your-project.vercel.app/api/chat',
               border: OutlineInputBorder(),
             ),
           ),
@@ -819,15 +819,15 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: _isTesting ? null : _testApiKey,
+            onPressed: _isTesting ? null : _testServerConnection,
             icon: _isTesting
                 ? const SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.key),
-            label: Text(_isTesting ? 'جاري الفحص...' : 'اختبار المفتاح الآن'),
+                : const Icon(Icons.cloud_done),
+            label: Text(_isTesting ? 'جاري الفحص...' : 'اختبار الاتصال بالسيرفر'),
           ),
           if (_testStatus.isNotEmpty) ...[
             const SizedBox(height: 12),
