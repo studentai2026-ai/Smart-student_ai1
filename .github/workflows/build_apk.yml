@@ -53,7 +53,7 @@ jobs:
 
       - name: Ensure compatible Android SDK settings
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           import glob, os, re
 
           for gradle_file in glob.glob("android/**/*", recursive=True):
@@ -75,29 +75,24 @@ jobs:
           if os.path.exists(root_kts):
               with open(root_kts, "r", encoding="utf-8") as f:
                   rcontent = f.read()
-              sub_block = """
-subprojects {
-    afterEvaluate {
-        val androidExt = extensions.findByName("android")
-        if (androidExt != null) {
-            try {
-                val method = androidExt.javaClass.getMethod("compileSdk", Int::class.javaPrimitiveType)
-                method.invoke(androidExt, 37)
-            } catch (_: Exception) {
-                try {
-                    val setMethod = androidExt.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType)
-                    setMethod.invoke(androidExt, 37)
-                } catch (_: Exception) {}
-            }
-        }
-    }
-}
-"""
+              sub_block = (
+                  "\nsubprojects {\n"
+                  "    afterEvaluate {\n"
+                  "        val androidExt = extensions.findByName(\"android\")\n"
+                  "        if (androidExt != null) {\n"
+                  "            try {\n"
+                  "                val method = androidExt.javaClass.getMethod(\"compileSdk\", Int::class.javaPrimitiveType)\n"
+                  "                method.invoke(androidExt, 37)\n"
+                  "            } catch (_: Exception) {}\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n"
+              )
               if "afterEvaluate" not in rcontent:
                   with open(root_kts, "w", encoding="utf-8") as f:
-                      f.write(rcontent + "\n" + sub_block)
-                  print("Appended subprojects compileSdk=37 hook to android/build.gradle.kts")
-          '
+                      f.write(rcontent + sub_block)
+                  print("Updated android/build.gradle.kts with subprojects compileSdk=37")
+          EOF
 
       - name: Build release APK
         run: flutter build apk --release
