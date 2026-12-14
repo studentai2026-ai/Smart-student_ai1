@@ -49,7 +49,7 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 0;
   int _xpPoints = 0;
-  List> _savedNotes = [];
+  List<dynamic> _savedNotes = [];
 
   @override
   void initState() {
@@ -63,9 +63,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final notesJson = prefs.getStringList('saved_study_notes') ?? [];
     setState(() {
       _xpPoints = xp;
-      _savedNotes = notesJson
-          .map((e) => Map<String, String>.from(jsonDecode(e) as Map))
-          .toList();
+      _savedNotes = notesJson.map((e) => jsonDecode(e)).toList();
     });
   }
 
@@ -79,7 +77,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   Future<void> _saveNote(String title, String content) async {
     final prefs = await SharedPreferences.getInstance();
-    final note = <String, String>{
+    final note = {
       'title': title,
       'content': content,
       'date': DateTime.now().toString().substring(0, 16),
@@ -107,7 +105,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[
+    final pages = [
       AssistantHomePage(
         xpPoints: _xpPoints,
         onXpEarned: _addXp,
@@ -294,7 +292,7 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
         }
       }
 
-      final List> userContent = [
+      final List<dynamic> userContent = [
         {'type': 'text', 'text': buffer.toString()},
       ];
 
@@ -581,7 +579,7 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
 }
 
 class NotesPage extends StatelessWidget {
-  final List> notes;
+  final List<dynamic> notes;
   final Future<void> Function(int index) onDeleteNote;
 
   const NotesPage({
@@ -604,17 +602,17 @@ class NotesPage extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               itemCount: notes.length,
               itemBuilder: (context, index) {
-                final note = notes[index];
+                final note = notes[index] as Map;
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
                   child: ExpansionTile(
                     title: Text(
-                      note['title'] ?? 'ملاحظة',
+                      (note['title'] ?? 'ملاحظة').toString(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    subtitle: Text(note['date'] ?? ''),
+                    subtitle: Text((note['date'] ?? '').toString()),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline, color: Colors.red),
                       onPressed: () => onDeleteNote(index),
@@ -622,7 +620,7 @@ class NotesPage extends StatelessWidget {
                     children: [
                       Padding(
                         padding: const EdgeInsets.all(14),
-                        child: SelectableText(note['content'] ?? ''),
+                        child: SelectableText((note['content'] ?? '').toString()),
                       ),
                     ],
                   ),
