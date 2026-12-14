@@ -56,33 +56,30 @@ jobs:
           python3 -c '
           import glob, os, re
 
-          for gradle_file in glob.glob("android/**/build.gradle*", recursive=True):
-              with open(gradle_file, "r", encoding="utf-8") as f:
-                  content = f.read()
-              original = content
-              content = re.sub(r"compileSdk\s*=\s*[^\s\n,;]+", "compileSdk = 37", content)
-              content = re.sub(r"compileSdk\([^\)]*\)", "compileSdk(37)", content)
-              content = re.sub(r"compileSdkVersion\s*=?\s*[^\s\n,;]+", "compileSdkVersion = 37", content)
-              content = re.sub(r"compileSdkVersion\([^\)]*\)", "compileSdkVersion(37)", content)
-              content = re.sub(r"targetSdk\s*=\s*[^\s\n,;]+", "targetSdk = 36", content)
-              content = re.sub(r"targetSdk\([^\)]*\)", "targetSdk(36)", content)
-              content = re.sub(r"targetSdkVersion\s*=?\s*[^\s\n,;]+", "targetSdkVersion = 36", content)
-              content = re.sub(r"targetSdkVersion\([^\)]*\)", "targetSdkVersion(36)", content)
-              if content != original:
-                  with open(gradle_file, "w", encoding="utf-8") as f:
-                      f.write(content)
+          patterns = [
+              (r"compileSdk\s*=\s*[^\r\n]+", "compileSdk = 36"),
+              (r"compileSdk\s*\([^\)\r\n]*\)", "compileSdk(36)"),
+              (r"compileSdkVersion\s*=?\s*[^\r\n]+", "compileSdkVersion = 36"),
+              (r"compileSdkVersion\s*\([^\)\r\n]*\)", "compileSdkVersion(36)"),
+              (r"targetSdk\s*=\s*[^\r\n]+", "targetSdk = 36"),
+              (r"targetSdk\s*\([^\)\r\n]*\)", "targetSdk(36)"),
+              (r"targetSdkVersion\s*=?\s*[^\r\n]+", "targetSdkVersion = 36"),
+              (r"targetSdkVersion\s*\([^\)\r\n]*\)", "targetSdkVersion(36)"),
+          ]
 
-          lp = "android/local.properties"
-          lcontent = ""
-          if os.path.exists(lp):
-              with open(lp, "r", encoding="utf-8") as f:
-                  lcontent = f.read()
-          if "flutter.compileSdkVersion" in lcontent:
-              lcontent = re.sub(r"flutter\.compileSdkVersion\s*=.*", "flutter.compileSdkVersion=37", lcontent)
-          else:
-              lcontent += "\nflutter.compileSdkVersion=37\n"
-          with open(lp, "w", encoding="utf-8") as f:
-              f.write(lcontent)
+          for gradle_file in glob.glob("android/**/*", recursive=True):
+              if os.path.isfile(gradle_file) and gradle_file.endswith((".gradle", ".gradle.kts")):
+                  with open(gradle_file, "r", encoding="utf-8") as f:
+                      content = f.read()
+                  updated = content
+                  for pat, rep in patterns:
+                      updated = re.sub(pat, rep, updated)
+                  if updated != content:
+                      with open(gradle_file, "w", encoding="utf-8") as f:
+                          f.write(updated)
+                  for line in updated.splitlines():
+                      if "compileSdk" in line or "targetSdk" in line:
+                          print(f"{gradle_file}: {line.strip()}")
           '
 
       - name: Build release APK
