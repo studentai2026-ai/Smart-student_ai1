@@ -4,10 +4,7 @@ import 'package:flutter/services.dart';
 class PaymentAndContactSheet extends StatelessWidget {
   const PaymentAndContactSheet({
     super.key,
-    class PaymentAndContactSheet extends StatelessWidget {
-  const PaymentAndContactSheet({
-    super.key,
-    this.subscriptionPrice = '30,000جنيه / شهرياً', // <--ا
+    this.subscriptionPrice = '30,000 جنيه / شهرياً',
     this.paymentMethod = 'بنكك (Bankak) / محفظة إلكترونية',
     this.accountNumber = '6321916',
     this.accountHolder = 'محمد العباس آدم كوكو إسماعيل ',
@@ -17,6 +14,7 @@ class PaymentAndContactSheet extends StatelessWidget {
         'بعد إتمام التحويل، أرسل صورة الإشعار مع بياناتك داخل التطبيق لتأكيد الدفع واستلام كود التفعيل.',
   });
 
+  final String subscriptionPrice;
   final String paymentMethod;
   final String accountNumber;
   final String accountHolder;
@@ -26,6 +24,7 @@ class PaymentAndContactSheet extends StatelessWidget {
 
   static void show(
     BuildContext context, {
+    String? subscriptionPrice,
     String? paymentMethod,
     String? accountNumber,
     String? accountHolder,
@@ -40,8 +39,9 @@ class PaymentAndContactSheet extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (context) => PaymentAndContactSheet(
+        subscriptionPrice: subscriptionPrice ?? '30,000 جنيه / شهرياً',
         paymentMethod: paymentMethod ?? 'بنكك (Bankak) / محفظة إلكترونية',
-        accountNumber: accountNumber ?? '6321916',
+        accountNumber: accountNumber?? '6321916',
         accountHolder: accountHolder ?? 'محمد العباس آدم كوكو إسماعيل ',
         whatsappOrPhone: whatsappOrPhone ?? '0910250906',
         contactChannel:
@@ -126,6 +126,13 @@ class PaymentAndContactSheet extends StatelessWidget {
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
+                _buildInfoTile(
+                  context: context,
+                  icon: Icons.sell,
+                  title: 'سعر الباقة المميزة',
+                  value: subscriptionPrice,
+                  copyable: true,
+                ),
                 _buildInfoTile(
                   context: context,
                   icon: Icons.payments,
