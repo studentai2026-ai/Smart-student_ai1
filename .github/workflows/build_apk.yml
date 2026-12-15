@@ -151,9 +151,10 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           python3 - << 'EOF'
-          import base64, os
+          import base64, os, re
 
-          b64 = os.environ.get("KEYSTORE_BASE64", "").strip()
+          b64_raw = os.environ.get("KEYSTORE_BASE64", "")
+          b64 = re.sub(r"\s+", "", b64_raw)
           if not b64:
               print("No KEYSTORE_BASE64 secret found; using default signing.")
               raise SystemExit(0)
@@ -169,29 +170,60 @@ jobs:
           kts_path = "android/app/build.gradle.kts"
           gradle_path = "android/app/build.gradle"
 
+          def escape_kotlin(val: str) -> str:
+              return val.replace("\\", "\\\\").replace('"', '\\"')
+
           if os.path.exists(kts_path):
               with open(kts_path, "r", encoding="utf-8") as f:
                   content = f.read()
 
-              signing_block = f"""
-          android {{
+              signing_cfg = f"""
               signingConfigs {{
                   create("release") {{
                       storeFile = file("upload-keystore.jks")
-                      storePassword = "{store_pw}"
-                      keyAlias = "{alias}"
-                      keyPassword = "{key_pw}"
+                      storePassword = "{escape_kotlin(store_pw)}"
+                      keyAlias = "{escape_kotlin(alias)}"
+                      keyPassword = "{escape_kotlin(key_pw)}"
                   }}
               }}
-              buildTypes {{
-                  getByName("release") {{
-                      signingConfig = signingConfigs.getByName("release")
+              """
+
+              if "signingConfigs" not in content:
+                  content = re.sub(
+                      r"(android\s*\{)",
+                      r"\1\n" + signing_cfg,
+                      content,
+                      count=1,
+                  )
+
+              if 'getByName("release")' in content:
+                  content = re.sub(
+                      r'(getByName\("release"\)\s*\{)',
+                      r'\1\n                    signingConfig = signingConfigs.getByName("release")',
+                      content,
+                      count=1,
+                  )
+              elif "buildTypes" in content:
+                  content = re.sub(
+                      r"(buildTypes\s*\{)",
+                      r'\1\n                getByName("release") {\n                    signingConfig = signingConfigs.getByName("release")\n                }',
+                      content,
+                      count=1,
+                  )
+              else:
+                  content += f"""
+              android {{
+                  {signing_cfg}
+                  buildTypes {{
+                      getByName("release") {{
+                          signingConfig = signingConfigs.getByName("release")
+                      }}
                   }}
               }}
-          }}
-          """
+              """
+
               with open(kts_path, "w", encoding="utf-8") as f:
-                  f.write(content + "\n" + signing_block)
+                  f.write(content)
               print("Configured release signing in android/app/build.gradle.kts")
 
           elif os.path.exists(gradle_path):
@@ -199,22 +231,22 @@ jobs:
                   content = f.read()
 
               signing_block = f"""
-          android {{
-              signingConfigs {{
-                  release {{
-                      storeFile file("upload-keystore.jks")
-                      storePassword "{store_pw}"
-                      keyAlias "{alias}"
-                      keyPassword "{key_pw}"
+              android {{
+                  signingConfigs {{
+                      release {{
+                          storeFile file("upload-keystore.jks")
+                          storePassword "{escape_kotlin(store_pw)}"
+                          keyAlias "{escape_kotlin(alias)}"
+                          keyPassword "{escape_kotlin(key_pw)}"
+                      }}
+                  }}
+                  buildTypes {{
+                      release {{
+                          signingConfig signingConfigs.release
+                      }}
                   }}
               }}
-              buildTypes {{
-                  release {{
-                      signingConfig signingConfigs.release
-                  }}
-              }}
-          }}
-          """
+              """
               with open(gradle_path, "w", encoding="utf-8") as f:
                   f.write(content + "\n" + signing_block)
               print("Configured release signing in android/app/build.gradle")
