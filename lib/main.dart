@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'payment_and_contact_sheet.dart';
 import 'dart:io';
 import 'dart:math';
 import 'package:file_picker/file_picker.dart';
@@ -424,6 +425,11 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
           content: const Text(
             'يمكنك الحصول على محاولات إضافية فوراً عبر مكافأة اليوم، أو الترقية إلى الباقة المميزة لزيادة الحد اليومي وتقليل الإعلانات.',
           ),
+          ElevatedButton.icon(
+  onPressed: () => PaymentAndContactSheet.show(context),
+  icon: const Icon(Icons.payment),
+  label: const Text('طريقة الدفع والتواصل'),
+)
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
