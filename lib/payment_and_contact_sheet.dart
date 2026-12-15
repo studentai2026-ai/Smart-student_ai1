@@ -4,6 +4,10 @@ import 'package:flutter/services.dart';
 class PaymentAndContactSheet extends StatelessWidget {
   const PaymentAndContactSheet({
     super.key,
+    class PaymentAndContactSheet extends StatelessWidget {
+  const PaymentAndContactSheet({
+    super.key,
+    this.subscriptionPrice = '30,000جنيه / شهرياً', // <--ا
     this.paymentMethod = 'بنكك (Bankak) / محفظة إلكترونية',
     this.accountNumber = '6321916',
     this.accountHolder = 'محمد العباس آدم كوكو إسماعيل ',
