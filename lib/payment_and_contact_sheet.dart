@@ -5,10 +5,10 @@ class PaymentAndContactSheet extends StatelessWidget {
   const PaymentAndContactSheet({
     super.key,
     this.paymentMethod = 'بنكك (Bankak) / محفظة إلكترونية',
-    this.accountNumber = 'أدخل رقم الحساب أو المحفظة هنا',
-    this.accountHolder = 'أدخل اسم صاحب الحساب هنا',
-    this.whatsappOrPhone = 'أدخل رقم واتساب أو الهاتف هنا',
-    this.contactChannel = 'أدخل البريد الإلكتروني أو حساب التواصل هنا',
+    this.accountNumber = '6321916',
+    this.accountHolder = 'محمد العباس آدم كوكو إسماعيل ',
+    this.whatsappOrPhone = '0910250906',
+    this.contactChannel = 'Mohammedalbas652@gmail.com ',
     this.activationNote =
         'بعد إتمام التحويل، أرسل صورة الإشعار مع بياناتك داخل التطبيق لتأكيد الدفع واستلام كود التفعيل.',
   });
@@ -37,11 +37,11 @@ class PaymentAndContactSheet extends StatelessWidget {
       ),
       builder: (context) => PaymentAndContactSheet(
         paymentMethod: paymentMethod ?? 'بنكك (Bankak) / محفظة إلكترونية',
-        accountNumber: accountNumber ?? 'أدخل رقم الحساب أو المحفظة هنا',
-        accountHolder: accountHolder ?? 'أدخل اسم صاحب الحساب هنا',
-        whatsappOrPhone: whatsappOrPhone ?? 'أدخل رقم واتساب أو الهاتف هنا',
+        accountNumber: accountNumber ?? '6321916',
+        accountHolder: accountHolder ?? 'محمد العباس آدم كوكو إسماعيل ',
+        whatsappOrPhone: whatsappOrPhone ?'0910250906',
         contactChannel:
-            contactChannel ?? 'أدخل البريد الإلكتروني أو حساب التواصل هنا',
+            contactChannel ?? 'Mohammedalbas652@gmail.com ',
         activationNote: activationNote ??
             'بعد إتمام التحويل، أرسل صورة الإشعار مع بياناتك داخل التطبيق لتأكيد الدفع واستلام كود التفعيل.',
       ),
