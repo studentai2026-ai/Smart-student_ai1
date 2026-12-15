@@ -420,21 +420,25 @@ class _AssistantHomePageState extends State<AssistantHomePage> {
       context: context,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
-        child: AlertDialog(
+                child: AlertDialog(
           title: const Text('انتهى رصيد المحاولات اليومية'),
           content: const Text(
-            'يمكنك الحصول على محاولات إضافية فوراً عبر مكافأة اليوم، أو الترقية إلى الباقة المميزة لزيادة الحد اليومي وتقليل الإعلانات.',
+            'انتظر حتى الغد أو الترقية إلى الباقة المميزة لزيادة الحد اليومي وتقليل الإعلانات.',
           ),
-          ElevatedButton.icon(
-  onPressed: () => PaymentAndContactSheet.show(context),
-  icon: const Icon(Icons.payment),
-  label: const Text('طريقة الدفع والتواصل'),
-)
           actions: [
+            ElevatedButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                PaymentAndContactSheet.show(ctx);
+              },
+              icon: const Icon(Icons.payment),
+              label: const Text('طريقة الدفع والتواصل'),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('إغلاق'),
             ),
+
             OutlinedButton.icon(
               onPressed: () async {
                 Navigator.pop(ctx);
