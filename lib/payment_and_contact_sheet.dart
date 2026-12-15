@@ -39,7 +39,7 @@ class PaymentAndContactSheet extends StatelessWidget {
         paymentMethod: paymentMethod ?? 'بنكك (Bankak) / محفظة إلكترونية',
         accountNumber: accountNumber ?? '6321916',
         accountHolder: accountHolder ?? 'محمد العباس آدم كوكو إسماعيل ',
-        whatsappOrPhone: whatsappOrPhone ?'0910250906',
+        whatsappOrPhone: whatsappOrPhone ?? '0910250906',
         contactChannel:
             contactChannel ?? 'Mohammedalbas652@gmail.com ',
         activationNote: activationNote ??
