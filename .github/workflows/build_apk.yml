@@ -4,7 +4,12 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -138,12 +143,101 @@ jobs:
                   print("Disabled all Lint tasks across subprojects")
           EOF
 
+      - name: Configure release signing keystore (if secrets exist)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          python3 - << 'EOF'
+          import base64, os
+
+          b64 = os.environ.get("KEYSTORE_BASE64", "").strip()
+          if not b64:
+              print("No KEYSTORE_BASE64 secret found; using default signing.")
+              raise SystemExit(0)
+
+          keystore_path = os.path.abspath("android/app/upload-keystore.jks")
+          with open(keystore_path, "wb") as f:
+              f.write(base64.b64decode(b64))
+
+          store_pw = os.environ.get("KEYSTORE_PASSWORD", "")
+          key_pw = os.environ.get("KEY_PASSWORD", "")
+          alias = os.environ.get("KEY_ALIAS", "upload")
+
+          kts_path = "android/app/build.gradle.kts"
+          gradle_path = "android/app/build.gradle"
+
+          if os.path.exists(kts_path):
+              with open(kts_path, "r", encoding="utf-8") as f:
+                  content = f.read()
+
+              signing_block = f"""
+          android {{
+              signingConfigs {{
+                  create("release") {{
+                      storeFile = file("upload-keystore.jks")
+                      storePassword = "{store_pw}"
+                      keyAlias = "{alias}"
+                      keyPassword = "{key_pw}"
+                  }}
+              }}
+              buildTypes {{
+                  getByName("release") {{
+                      signingConfig = signingConfigs.getByName("release")
+                  }}
+              }}
+          }}
+          """
+              with open(kts_path, "w", encoding="utf-8") as f:
+                  f.write(content + "\n" + signing_block)
+              print("Configured release signing in android/app/build.gradle.kts")
+
+          elif os.path.exists(gradle_path):
+              with open(gradle_path, "r", encoding="utf-8") as f:
+                  content = f.read()
+
+              signing_block = f"""
+          android {{
+              signingConfigs {{
+                  release {{
+                      storeFile file("upload-keystore.jks")
+                      storePassword "{store_pw}"
+                      keyAlias "{alias}"
+                      keyPassword "{key_pw}"
+                  }}
+              }}
+              buildTypes {{
+                  release {{
+                      signingConfig signingConfigs.release
+                  }}
+              }}
+          }}
+          """
+              with open(gradle_path, "w", encoding="utf-8") as f:
+                  f.write(content + "\n" + signing_block)
+              print("Configured release signing in android/app/build.gradle")
+          EOF
+
       - name: Build release APK
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/SmartStudyAI-release.apk
+          sha256sum build/app/outputs/flutter-apk/SmartStudyAI-release.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: study-ai-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/SmartStudyAI-release.apk
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/app/outputs/flutter-apk/SmartStudyAI-release.apk
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
