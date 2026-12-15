@@ -177,50 +177,41 @@ jobs:
               with open(kts_path, "r", encoding="utf-8") as f:
                   content = f.read()
 
-              signing_cfg = f"""
-              signingConfigs {{
-                  create("release") {{
-                      storeFile = file("upload-keystore.jks")
-                      storePassword = "{escape_kotlin(store_pw)}"
-                      keyAlias = "{escape_kotlin(alias)}"
-                      keyPassword = "{escape_kotlin(key_pw)}"
-                  }}
-              }}
-              """
+              release_signing_cfg = (
+                  "\n    signingConfigs {\n"
+                  "        create(\"release\") {\n"
+                  "            storeFile = file(\"upload-keystore.jks\")\n"
+                  f"            storePassword = \"{escape_kotlin(store_pw)}\"\n"
+                  f"            keyAlias = \"{escape_kotlin(alias)}\"\n"
+                  f"            keyPassword = \"{escape_kotlin(key_pw)}\"\n"
+                  "        }\n"
+                  "    }\n"
+              )
 
-              if "signingConfigs" not in content:
+              if re.search(r"\bandroid\s*\{", content):
                   content = re.sub(
-                      r"(android\s*\{)",
-                      r"\1\n" + signing_cfg,
-                      content,
-                      count=1,
-                  )
-
-              if 'getByName("release")' in content:
-                  content = re.sub(
-                      r'(getByName\("release"\)\s*\{)',
-                      r'\1\n                    signingConfig = signingConfigs.getByName("release")',
-                      content,
-                      count=1,
-                  )
-              elif "buildTypes" in content:
-                  content = re.sub(
-                      r"(buildTypes\s*\{)",
-                      r'\1\n                getByName("release") {\n                    signingConfig = signingConfigs.getByName("release")\n                }',
+                      r"(\bandroid\s*\{)",
+                      r"\1" + release_signing_cfg,
                       content,
                       count=1,
                   )
               else:
-                  content += f"""
-              android {{
-                  {signing_cfg}
-                  buildTypes {{
-                      getByName("release") {{
-                          signingConfig = signingConfigs.getByName("release")
-                      }}
-                  }}
-              }}
-              """
+                  content += (
+                      "\nandroid {\n"
+                      + release_signing_cfg
+                      + "    buildTypes {\n"
+                      + "        getByName(\"release\") {\n"
+                      + "            signingConfig = signingConfigs.getByName(\"release\")\n"
+                      + "        }\n"
+                      + "    }\n"
+                      + "}\n"
+                  )
+
+              content = re.sub(
+                  r"signingConfig\s*=\s*[^\r\n]+",
+                  'signingConfig = signingConfigs.getByName("release")',
+                  content,
+              )
 
               with open(kts_path, "w", encoding="utf-8") as f:
                   f.write(content)
@@ -231,22 +222,22 @@ jobs:
                   content = f.read()
 
               signing_block = f"""
-              android {{
-                  signingConfigs {{
-                      release {{
-                          storeFile file("upload-keystore.jks")
-                          storePassword "{escape_kotlin(store_pw)}"
-                          keyAlias "{escape_kotlin(alias)}"
-                          keyPassword "{escape_kotlin(key_pw)}"
-                      }}
-                  }}
-                  buildTypes {{
-                      release {{
-                          signingConfig signingConfigs.release
-                      }}
+          android {{
+              signingConfigs {{
+                  release {{
+                      storeFile file("upload-keystore.jks")
+                      storePassword "{escape_kotlin(store_pw)}"
+                      keyAlias "{escape_kotlin(alias)}"
+                      keyPassword "{escape_kotlin(key_pw)}"
                   }}
               }}
-              """
+              buildTypes {{
+                  release {{
+                      signingConfig signingConfigs.release
+                  }}
+              }}
+          }}
+          """
               with open(gradle_path, "w", encoding="utf-8") as f:
                   f.write(content + "\n" + signing_block)
               print("Configured release signing in android/app/build.gradle")
